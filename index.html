@@ -123,7 +123,15 @@ td.num,th.num{text-align:right;white-space:nowrap}
 /* ================= Konfigurácia ================= */
 // Sem patrí konfigurácia z Firebase konzoly (Project settings → Your apps → Web app → firebaseConfig).
 // Kým je null, portál beží v UKÁŽKOVOM režime (dáta len v tomto prehliadači).
-const FB_CONFIG = null;
+const FB_CONFIG = {
+  apiKey: "AIzaSyAzBVLUcsHPjf8FyYljZdk56uNSDxMfre0",
+  authDomain: "firemny-portal.firebaseapp.com",
+  projectId: "firemny-portal",
+  storageBucket: "firemny-portal.firebasestorage.app",
+  messagingSenderId: "468784542756",
+  appId: "1:468784542756:web:549e916c1655ad82b714b1"
+};
+// Ukážkový režim sa dá otvoriť aj s pripojeným Firebase: pridaj na koniec adresy ?demo
 
 /* ================= Základ ================= */
 const ROLES={majitel:'Majiteľ',manazer:'Manažér',architekt:'Architekt',dielna:'Dielňa',zamestnanec:'Zamestnanec'};
@@ -164,7 +172,7 @@ const can={
 };
 
 /* ================= Dátová vrstva ================= */
-const DEMO=!FB_CONFIG;
+const DEMO=!FB_CONFIG||/[?&]demo\b/.test(location.search);
 let fs=null,auth=null,unsubs=[];
 const DB={
  async add(c,o){const id=uid();return this.set(c,id,o).then(()=>id)},

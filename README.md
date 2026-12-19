@@ -25,7 +25,10 @@ Prístupy strážia pravidlá v `firestore.rules` priamo v databáze, nielen app
 Prvý človek, ktorý sa prihlási do nového portálu, sa stane majiteľom.
 
 ## Ukážkový režim
-Keď je v `index.html` `FB_CONFIG = null`, portál beží s ukážkovými dátami len v prehliadači.
+Pridaj na koniec adresy `?demo` (napr. `…/firemny-portal/?demo`) – portál beží s ukážkovými dátami len v prehliadači a dá sa prepínať medzi rolami.
+
+## Firebase
+Projekt `firemny-portal`, databáza Firestore v EÚ (eur3), prihlásenie e-mail/heslo a Google, povolená doména `milanhesko-beep.github.io`.
 
 ## Nasadenie zmien
 Pri každej zmene zvýš `SHELL` v `sw.js`. Po zmene `firestore.rules` ich vlož do Firebase konzoly (Firestore → Rules → Publish).
