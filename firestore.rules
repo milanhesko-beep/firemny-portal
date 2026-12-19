@@ -115,6 +115,41 @@ service cloud.firestore {
       allow delete: if mgmt() || (active() && mine() && resource.data.status == 'caka');
     }
 
+    // ---- Obchod (CRM), dodávatelia, agenda, ciele, faktúry ----
+    function crm() { return hasRole(['majitel', 'manazer', 'architekt']); }
+    match /companies/{id} {
+      allow read: if active();
+      allow create, update: if crm() || shop();
+      allow delete: if mgmt();
+    }
+    match /deals/{id} {
+      allow read, create, update: if crm();
+      allow delete: if mgmt();
+    }
+    match /activities/{id} {
+      allow read: if crm();
+      allow create: if crm() && willBeMine();
+      allow update, delete: if mgmt() || (crm() && mine());
+    }
+    match /orders/{id} {
+      allow read: if hasRole(['majitel', 'manazer', 'architekt', 'dielna']);
+      allow write: if shop();
+    }
+    match /agenda/{id} {
+      allow read: if active();
+      allow create, delete: if mgmt();
+      // Zodpovedný človek môže termín označiť ako vybavený.
+      allow update: if mgmt() || (active() && resource.data.owner == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['due', 'lastDone', 'active']));
+    }
+    match /goals/{id} {
+      allow read: if active();
+      allow create, delete: if mgmt();
+      allow update: if mgmt() || (active() && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == request.auth.uid);
+    }
+    match /invoices/{id} { allow read, write: if mgmt(); }
+
     // ---- Iba majiteľ: hodinové sadzby ----
     match /rates/{uid} { allow read, write: if owner(); }
   }

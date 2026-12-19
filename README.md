@@ -6,7 +6,7 @@ Jedna PWA appka (`index.html`) + Firebase (prihlásenie a databáza). Hosting: G
 ## Moduly
 Nástenka a oznamy · Dochádzka · Žiadosti so schvaľovaním (dovolenka, PN, nákup, výdavky) · Projekty a zákazky ·
 Výkresy s revíziami a schvaľovaním · Úlohy (kanban) · Dielňa: výrobné zákazky, sklad, pohyby skladu, stroje a servis ·
-Výkaz hodín na projekty · Dokumenty · Kontakty · Reporty pre vedenie · Ľudia a prístupy · Nastavenia a záloha.
+Výkaz hodín na projekty · Obchod (CRM): zákazníci, príležitosti, aktivity · Dodávatelia a objednávky · Agenda firmy (opakované termíny) · Dlhodobé úlohy a ciele · Faktúry vydané/prijaté · Kalendár všetkých termínov · Dokumenty · Kontakty · Reporty pre vedenie · Ľudia a prístupy · Nastavenia a záloha.
 
 ## Roly
 | | Majiteľ | Manažér | Architekt | Dielňa | Zamestnanec |
