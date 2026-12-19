@@ -112,6 +112,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
  .hm{display:none}
 }
 @media print{#side,#top,.demo,.np{display:none!important}#view{padding:0}.card{border:0}}
+.mchk{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px;border:1px solid var(--line);border-radius:8px;max-height:180px;overflow:auto;font-weight:400}.mchk span{display:flex;align-items:center;gap:4px;font-size:13px;min-width:170px}.mchk input{width:auto!important}
 </style>
 </head>
 <body>
@@ -167,7 +168,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';cl
 let ME=null;           // {id,name,email,role,...}
 let ROUTE=['nastenka'];
 const D={};            // cache: kolekcia -> {id:obj}
-const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary'];
+const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox'];
 COLS.forEach(c=>D[c]={});
 const L=c=>Object.entries(D[c]||{}).map(([id,v])=>Object.assign({id},v));
 const G=(c,id)=>id&&D[c][id]?Object.assign({id},D[c][id]):null;
@@ -226,7 +227,8 @@ function subscribeAll(){
  q.companies=fs.collection('companies');q.agenda=fs.collection('agenda');q.goals=fs.collection('goals');
  if(can.crm()){q.deals=fs.collection('deals');q.activities=fs.collection('activities');}
  if(can.orders())q.orders=fs.collection('orders');
- if(can.mgmt())q.invoices=fs.collection('invoices');
+ if(can.mgmt()){q.invoices=fs.collection('invoices');q.campaigns=fs.collection('campaigns');q.posts=fs.collection('posts');q.mail=fs.collection('mail').orderBy('date','desc').limit(300);q.outbox=fs.collection('outbox').orderBy('at','desc').limit(200);
+  for(const k of ['agent','agentcfg'])unsubs.push(fs.collection('meta').doc(k).onSnapshot(s=>{D.meta[k]=s.exists?s.data():{};render()},()=>{}));}
  for(const [c,ref] of Object.entries(q)){
   unsubs.push(ref.onSnapshot(s=>{s.docChanges().forEach(ch=>{if(ch.type==='removed')delete D[c][ch.doc.id];else D[c][ch.doc.id]=ch.doc.data()});
    if(c==='users'&&D.users[ME.id]){const r=ME.role;ME=Object.assign({id:ME.id},D.users[ME.id]);if(ME.role!==r||ME.active===false){location.reload()}}
@@ -256,6 +258,9 @@ const NAV=[
  {id:'faktury',i:'💶',l:'Faktúry',r:MGMT,n:()=>L('invoices').filter(i=>!i.paid&&i.due&&i.due<today()).length},
  {id:'dokumenty',i:'📄',l:'Dokumenty'},
  {id:'kontakty',i:'📇',l:'Kontakty'},
+ {sec:'Marketing a pošta',r:MGMT},
+ {id:'marketing',i:'📣',l:'Marketing',r:MGMT},
+ {id:'posta',i:'✉️',l:'E-mail a agent',r:MGMT,n:()=>L('mail').filter(m=>(m.status||'nove')==='nove'&&m.category!=='marketing').length},
  {sec:'Vedenie',r:MGMT},
  {id:'reporty',i:'📊',l:'Reporty',r:MGMT},
  {id:'ludia',i:'👥',l:'Ľudia a prístupy',r:MGMT},
@@ -292,7 +297,7 @@ function form(title,fields,vals,onSave,extra){
   else{h+=field(f,vals[f.k]);i++}}
  modal(`<h3>${esc(title)}</h3><form class="f" id="mform">${h}<div class="row" style="margin-top:6px"><button class="btn p">Uložiť</button><button type="button" class="btn" data-a="close">Zrušiť</button>${extra||''}</div></form>`);
  $('#mform').onsubmit=async e=>{e.preventDefault();const o={};
-  for(const f of fields){const el=$('#f_'+f.k);let v=f.t==='check'?el.checked:el.value.trim();
+  for(const f of fields){if(f.t==='multi'){o[f.k]=[...document.querySelectorAll('#f_'+f.k+' input:checked')].map(x=>x.value);continue}const el=$('#f_'+f.k);let v=f.t==='check'?el.checked:el.value.trim();
    if(f.t==='number')v=v===''?null:Number(v);
    if(f.t==='url'&&v&&!safeUrl(v)){toast('Odkaz musí začínať https://');return}
    o[f.k]=v}
@@ -921,7 +926,7 @@ function compForm(c,kind){const isNew=!c;c=c||{kind:kind||'zakaznik',owner:ME.id
 }
 function dealForm(d){const isNew=!d.id;
  const ex=((!isNew&&d.stage==='vyhrate'&&!d.projectId&&can.proj())?`<button type="button" class="btn g" id="mProj">➜ Vytvoriť projekt</button>`:'')+(!isNew?`<button type="button" class="btn" data-a="quote" data-id="${d.id}">📄 ${d.quote?'Ponuka '+esc(d.quote.number||''):'Cenová ponuka'}</button>`:'');
- form(isNew?'Nová obchodná príležitosť':'Obchodná príležitosť',[{k:'title',l:'Čo chce zákazník',req:1,ph:'Kuchyňa + vstavané skrine'},compSelectField('companyId','Zákazník',['zakaznik','oboje','partner'],{req:1}),{k:'stage',l:'Fáza',t:'select',o:STAGES,half:1},{k:'value',l:'Hodnota €',t:'number',half:1},{k:'prob',l:'Pravdepodobnosť %',t:'number',half:1,d:30},{k:'owner',l:'Obchod vedie',t:'user',half:1},{k:'next',l:'Ďalší krok – kedy',t:'date',half:1},{k:'nextStep',l:'Ďalší krok – čo',half:1,ph:'zavolať, poslať ponuku…'},{k:'source',l:'Odkiaľ prišiel',t:'select',o:[['','—'],['odporucanie','Odporúčanie'],['web','Web'],['socialne','Sociálne siete'],['opakovany','Stály zákazník'],['architekt','Cez architekta'],['ine','Iné']]},{k:'url',l:'Ponuka / podklady (odkaz)',t:'url'},{k:'note',l:'Poznámka',t:'textarea'}],d,async o=>{
+ form(isNew?'Nová obchodná príležitosť':'Obchodná príležitosť',[{k:'title',l:'Čo chce zákazník',req:1,ph:'Kuchyňa + vstavané skrine'},compSelectField('companyId','Zákazník',['zakaznik','oboje','partner'],{req:1}),{k:'stage',l:'Fáza',t:'select',o:STAGES,half:1},{k:'value',l:'Hodnota €',t:'number',half:1},{k:'prob',l:'Pravdepodobnosť %',t:'number',half:1,d:30},{k:'owner',l:'Obchod vedie',t:'user',half:1},{k:'next',l:'Ďalší krok – kedy',t:'date',half:1},{k:'nextStep',l:'Ďalší krok – čo',half:1,ph:'zavolať, poslať ponuku…'},{k:'source',l:'Odkiaľ prišiel',t:'select',o:[['','—'],['odporucanie','Odporúčanie'],['web','Web'],['socialne','Sociálne siete'],['opakovany','Stály zákazník'],['architekt','Cez architekta'],['ine','Iné']]},...(L('campaigns').length?[{k:'campaignId',l:'Z marketingovej kampane',t:'select',o:L('campaigns').sort((a,b)=>(b.start||'').localeCompare(a.start||'')).map(c=>[c.id,c.name]),empty:'— žiadna —'}]:[]),{k:'url',l:'Ponuka / podklady (odkaz)',t:'url'},{k:'note',l:'Poznámka',t:'textarea'}],d,async o=>{
   if(o.prob!=null&&(o.prob<0||o.prob>100)){toast('Pravdepodobnosť 0–100');throw 0}
   if(isNew)await DB.add('deals',Object.assign(o,{at:Date.now(),createdBy:ME.id,closedAt:['vyhrate','prehrate'].includes(o.stage)?Date.now():null}));
   else{if(o.stage!==d.stage&&['vyhrate','prehrate'].includes(o.stage))o.closedAt=Date.now();await DB.upd('deals',d.id,o)}},ex+((!isNew&&can.mgmt())?delBtn('deals',d.id):''));
@@ -1088,6 +1093,179 @@ Object.assign(ACT,{
  quotePrint:d=>quotePrint(G('deals',d.id),window.open('','_blank')),
  guideOff:()=>{localStorage.setItem('fp_guide_off','1');render()},
 });
+/* ================= Kontakty (podrobné), marketing, e-mailový agent ================= */
+const ZAMER=[['stavba','Stavba / hrubá stavba'],['strecha','Strecha'],['fasada','Fasáda / zatepľovanie'],['okna','Okná a dvere'],['elektro','Elektro'],['voda','Voda, kúrenie, plyn'],['vzt','Vzduchotechnika, klíma'],['podlahy','Podlahy'],['sadrokarton','Sadrokartón'],['malovanie','Maľovanie'],['obklady','Obklady, dlažby'],['interier','Interiér a nábytok'],['kuchyne','Kuchyne'],['stolarstvo','Stolárstvo'],['kovo','Kovovýroba, zámočníctvo'],['sklo','Sklo'],['architektura','Architektúra, projekcia'],['statika','Statika'],['geodezia','Geodézia'],['dozor','Stavebný dozor'],['developer','Developer, reality'],['zahrady','Záhrady, exteriér'],['doprava','Doprava, žeriav'],['material','Predaj materiálu'],['ucto','Účtovníctvo, právo'],['ine','Iné']];
+const PREF=[['','—'],['telefon','Telefón'],['email','E-mail'],['sms','SMS / WhatsApp'],['osobne','Osobne']];
+can.contacts=()=>['majitel','manazer','architekt','dielna'].includes(ME.role);
+can.mkt=()=>MGMT.includes(ME.role);
+const zBadges=a=>(a||[]).map(z=>`<span class="b info" style="margin:1px">${esc(lbl(ZAMER,z))}</span>`).join('');
+const fullAddr=c=>[c.street,[c.zip,c.city].filter(Boolean).join(' '),c.country&&c.country!=='Slovensko'?c.country:''].filter(Boolean).join(', ')||c.address||'';
+// pole typu „multi“ (zaškrtávacie políčka) do formulárov
+const _field=field;
+field=function(f,v){if(f.t!=='multi')return _field(f,v);v=Array.isArray(v)?v:[];return `<label>${esc(f.l)}<div class="mchk" id="f_${f.k}">${f.o.map(([k,l])=>`<span><input type="checkbox" value="${esc(k)}"${v.includes(k)?' checked':''}> ${esc(l)}</span>`).join('')}</div></label>`};
+
+VIEWS.kontakty=()=>{
+ const F=Object.assign({z:'',t:'',s:''},VIEWS.kf,{q:VIEWS.kq||''});
+ const users=L('users').filter(u=>u.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
+ let cs=L('contacts');
+ if(F.q){const q=norm(F.q);cs=cs.filter(c=>norm([c.name,c.position,c.company,cname(c.companyId),c.city,c.email,c.phone,c.mobile,c.note,c.ico].join(' ')).includes(q))}
+ if(F.z)cs=cs.filter(c=>(c.zamer||[]).includes(F.z));
+ if(F.t)cs=cs.filter(c=>c.type===F.t);
+ if(F.s==='suhlas')cs=cs.filter(c=>c.consent);
+ cs.sort((a,b)=>a.name.localeCompare(b.name));
+ const tab=ROUTE[1]||'externe';
+ let h=`<div class="tabs"><a class="${tab==='externe'?'on':''}" href="#/kontakty/externe">Klienti, dodávatelia, partneri</a><a class="${tab==='kolegovia'?'on':''}" href="#/kontakty/kolegovia">Kolegovia</a></div>`;
+ if(tab==='kolegovia')h+=`<div class="card"><div class="tw"><table><tr><th>Meno</th><th>Rola</th><th>Pozícia</th><th>Telefón</th><th>E-mail</th></tr>${users.map(u=>`<tr><td><span class="row"><span class="av">${esc(initials(u.name))}</span>${esc(u.name)}</span></td><td>${esc(ROLES[u.role])}</td><td>${esc(u.position||'')}</td><td>${u.phone?`<a href="tel:${esc(u.phone.replace(/\s/g,''))}">${esc(u.phone)}</a>`:''}</td><td>${u.email?`<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</td></tr>`).join('')}</table></div></div>`;
+ else h+=`<div class="row np" style="margin-bottom:10px"><input class="inp s" placeholder="Hľadať meno, firmu, mesto…" value="${esc(F.q)}" data-in="kq"><select class="inp s" data-ch="kz">${opts(ZAMER,F.z,'Všetky zamerania')}</select><select class="inp s" data-ch="kt">${opts(CTYPE,F.t,'Všetky typy')}</select><select class="inp s" data-ch="ks">${opts([['','Všetci'],['suhlas','Len so súhlasom s marketingom']],F.s)}</select><span class="mut small">${cs.length} kontaktov</span><span style="flex:1"></span><button class="btn s" data-a="conCsv">⬇ Export</button>${can.contacts()?`<label class="btn s" style="cursor:pointer">⬆ Import CSV<input type="file" accept=".csv,text/csv" data-ch="conImport" style="display:none"></label>`:''}</div>
+ <div class="card"><div class="tw"><table><tr><th>Meno a funkcia</th><th>Firma</th><th>Zameranie</th><th>Kontakt</th><th>Mesto</th><th title="Súhlas s marketingom">📧</th></tr>${cs.map(c=>`<tr class="cl" data-a="conView" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.position?`<div class="small mut">${esc(c.position)}</div>`:''}</td><td>${c.companyId&&cname(c.companyId)?esc(cname(c.companyId)):esc(c.company||'')}<div class="small mut">${esc(lbl(CTYPE,c.type))}</div></td><td>${zBadges(c.zamer)}</td><td class="small">${esc(c.mobile||c.phone||'')}<br>${esc(c.email||'')}</td><td>${esc(c.city||'')}</td><td>${c.consent?'✔':''}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Žiadne kontakty.</td></tr>'}</table></div></div>`;
+ return {t:'Kontakty',h,a:can.contacts()?`<button class="btn p" data-a="conNew">+ Kontakt</button>`:''};
+};
+function conForm2(c){const isNew=!c;c=c||{type:'klient',country:'Slovensko'};
+ form(isNew?'Nový kontakt':'Upraviť kontakt',[
+  {k:'name',l:'Meno a priezvisko',req:1,half:1},{k:'position',l:'Funkcia / pozícia',half:1,ph:'konateľ, stavbyvedúci, projektant…'},
+  {k:'companyId',l:'Firma zo zoznamu',t:'select',o:compOpts(),empty:'— bez firmy / iná —',half:1},{k:'company',l:'Firma (ak nie je v zozname)',half:1},
+  {k:'type',l:'Typ vzťahu',t:'select',o:CTYPE,half:1},{k:'rating',l:'Hodnotenie spolupráce',t:'select',o:[['','—'],['5','★★★★★'],['4','★★★★'],['3','★★★'],['2','★★'],['1','★']],half:1},
+  {k:'zamer',l:'Zameranie (čo robí)',t:'multi',o:ZAMER},
+  {k:'mobile',l:'Mobil',t:'tel',half:1},{k:'phone',l:'Telefón (pevná linka)',t:'tel',half:1},
+  {k:'email',l:'E-mail',t:'email',half:1},{k:'web',l:'Web',t:'url',half:1},
+  {k:'street',l:'Ulica a číslo',half:1},{k:'city',l:'Mesto / obec',half:1},{k:'zip',l:'PSČ',half:1},{k:'country',l:'Krajina',half:1},
+  {k:'ico',l:'IČO',half:1},{k:'dic',l:'DIČ',half:1},{k:'icdph',l:'IČ DPH',half:1},{k:'iban',l:'IBAN (bankový účet)',half:1},
+  {k:'pref',l:'Preferovaný kontakt',t:'select',o:PREF,half:1},{k:'region',l:'Región pôsobenia',half:1,ph:'BA, TT, celé SK…'},
+  {k:'consent',l:'Súhlas s marketingom (GDPR)',t:'check',cl:'súhlasí so zasielaním noviniek a ponúk'},
+  {k:'note',l:'Poznámka',t:'textarea'}],c,async o=>{o.rating=o.rating?Number(o.rating):'';if(o.consent&&!c.consent)o.consentAt=today();o.address=fullAddr(o);
+  if(isNew)await DB.add('contacts',Object.assign(o,{at:Date.now(),createdBy:ME.id}));else await DB.upd('contacts',c.id,o)},isNew?'':delBtn('contacts',c.id));
+ if(!isNew)bindDel('contacts',c.id);
+}
+function conView(c){
+ const row=(k,v)=>v?`<tr><td class="mut">${k}</td><td>${v}</td></tr>`:'';
+ const tel=t=>t?`<a href="tel:${esc(String(t).replace(/\s/g,''))}">${esc(t)}</a>`:'';
+ modal(`<h3>${esc(c.name)}</h3><div class="small mut" style="margin-top:-8px">${esc(c.position||'')}${c.position&&(c.company||c.companyId)?' · ':''}${c.companyId&&cname(c.companyId)?`<a href="#/firma/${esc(c.companyId)}">${esc(cname(c.companyId))}</a>`:esc(c.company||'')}</div>
+ <div style="margin:10px 0">${zBadges(c.zamer)} ${badge(lbl(CTYPE,c.type))} ${c.rating?'<span style="color:#d69a00">'+'★'.repeat(c.rating)+'</span>':''}</div>
+ <table class="small">${row('Mobil',tel(c.mobile))}${row('Telefón',tel(c.phone))}${row('E-mail',c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'')}${row('Web',safeUrl(c.web)?`<a href="${esc(safeUrl(c.web))}" target="_blank" rel="noopener">${esc(c.web)}</a>`:'')}${row('Adresa',esc(fullAddr(c)))}${row('IČO',esc(c.ico||''))}${row('DIČ',esc(c.dic||''))}${row('IČ DPH',esc(c.icdph||''))}${row('IBAN',esc(c.iban||''))}${row('Preferuje',esc(c.pref?lbl(PREF,c.pref):''))}${row('Región',esc(c.region||''))}${row('Marketing',c.consent?'✔ súhlas'+(c.consentAt?' od '+fdate(c.consentAt):''):'bez súhlasu')}</table>
+ ${c.note?`<p style="white-space:pre-wrap">${esc(c.note)}</p>`:''}
+ <div class="row" style="margin-top:12px">${fullAddr(c)?`<a class="btn s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr(c))}">🗺 Mapa</a>`:''}${c.email&&can.mkt()?`<button class="btn s" data-a="mailTo" data-id="${c.id}">✉ Napísať cez portál</button>`:''}${can.contacts()?`<button class="btn s" data-a="conEdit" data-id="${c.id}">Upraviť</button>`:''}<span style="flex:1"></span><button class="btn s" data-a="close">Zavrieť</button></div>`);
+}
+const CSVCOLS=[['name','Meno'],['position','Funkcia'],['company','Firma'],['type','Typ'],['zamer','Zameranie'],['mobile','Mobil'],['phone','Telefón'],['email','E-mail'],['web','Web'],['street','Ulica'],['city','Mesto'],['zip','PSČ'],['country','Krajina'],['ico','IČO'],['dic','DIČ'],['icdph','IČ DPH'],['iban','IBAN'],['region','Región'],['consent','Súhlas marketing'],['note','Poznámka']];
+function parseCsv(t){t=t.replace(/^\ufeff/,'');const sep=(t.split('\n')[0].match(/;/g)||[]).length>=(t.split('\n')[0].match(/,/g)||[]).length?';':',';const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===sep){r.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';if(r.some(x=>x.trim()))rows.push(r);r=[]}else f+=ch}r.push(f);if(r.some(x=>x.trim()))rows.push(r);return rows}
+async function importContacts(file){
+ const rows=parseCsv(await file.text());if(rows.length<2){toast('Súbor je prázdny');return}
+ const hd=rows[0].map(h=>norm(h.trim()));
+ const map={};CSVCOLS.forEach(([k,l])=>{const i=hd.findIndex(h=>h===norm(l)||h===k||(k==='name'&&/^(meno|name|nazov|kontakt)/.test(h))||(k==='email'&&/mail/.test(h))||(k==='mobile'&&/mobil/.test(h))||(k==='city'&&/(mesto|obec)/.test(h)));if(i>=0)map[k]=i});
+ if(map.name==null){toast('Chýba stĺpec „Meno“');return}
+ const zl=ZAMER.map(([k,l])=>[k,norm(l)]);let n=0;
+ for(const r of rows.slice(1)){const o={};for(const [k,i] of Object.entries(map))o[k]=(r[i]||'').trim();if(!o.name)continue;
+  o.zamer=o.zamer?o.zamer.split(/[,|/]+/).map(s=>norm(s.trim())).map(s=>(zl.find(([k,l])=>l.startsWith(s)||k===s)||[])[0]).filter(Boolean):[];
+  o.consent=/^(1|ano|áno|a|yes|true|x)$/i.test(o.consent||'');o.type=(CTYPE.find(([k,l])=>norm(l)===norm(o.type||'')||k===o.type)||['klient'])[0];
+  o.address=fullAddr(o);await DB.add('contacts',Object.assign(o,{at:Date.now(),createdBy:ME.id,imported:true}));n++}
+ toast('Naimportovaných '+n+' kontaktov');
+}
+
+/* ---------- Marketing ---------- */
+const CHAN=[['email','E-mail / newsletter'],['facebook','Facebook'],['instagram','Instagram'],['linkedin','LinkedIn'],['google','Google Ads'],['web','Web / SEO / blog'],['tiktok','TikTok'],['veltrh','Veľtrh, výstava'],['tlac','Letáky, tlač, billboard'],['odporucanie','Odporúčania'],['ine','Iné']];
+const CSTAT=[['planovana','Plánovaná'],['bezi','Beží'],['skoncena','Skončená']];
+const PSTAT=[['napad','Nápad'],['pripravuje','Pripravuje sa'],['naplanovane','Naplánované'],['zverejnene','Zverejnené']];
+function campStats(c){const ds=L('deals').filter(d=>d.campaignId===c.id);const won=ds.filter(d=>d.stage==='vyhrate');const wv=won.reduce((s,d)=>s+(Number(d.value)||0),0);const sp=Number(c.spent)||0;return {leads:ds.length+(Number(c.leadsManual)||0),won:won.length,wv,roi:sp?Math.round((wv-sp)/sp*100):null,cpl:ds.length&&sp?sp/ds.length:null}}
+VIEWS.marketing=()=>{
+ const tab=ROUTE[1]||'kampane';
+ let h=`<div class="tabs">${[['kampane','Kampane'],['newsletter','Newsletter a hromadné e-maily'],['obsah','Obsahový plán'],['zdroje','Odkiaľ prichádzajú zákazky']].map(([k,l])=>`<a class="${tab===k?'on':''}" href="#/marketing/${k}">${l}</a>`).join('')}</div>`;
+ let a='';
+ if(tab==='kampane'){const cs=L('campaigns').sort((x,y)=>(y.start||'').localeCompare(x.start||''));const y=today().slice(0,4);const ycs=cs.filter(c=>(c.start||'').startsWith(y));
+  const tot=ycs.reduce((s,c)=>s+(Number(c.spent)||0),0),tb=ycs.reduce((s,c)=>s+(Number(c.budget)||0),0),st=ycs.map(campStats);
+  h+=`<div class="kpis"><div class="kpi"><b>${eur(tb)}</b><span>Rozpočet ${y}</span></div><div class="kpi ${tot>tb?'bad':''}"><b>${eur(tot)}</b><span>Minuté ${y}</span></div><div class="kpi"><b>${st.reduce((s,x)=>s+x.leads,0)}</b><span>Dopyty z kampaní</span></div><div class="kpi ok"><b>${eur(st.reduce((s,x)=>s+x.wv,0))}</b><span>Vyhraté zákazky z kampaní</span></div></div>
+  <div class="card"><div class="tw"><table><tr><th>Kampaň</th><th>Kanál</th><th>Obdobie</th><th>Stav</th><th class="num">Rozpočet</th><th class="num">Minuté</th><th class="num">Dopyty</th><th class="num">Cena za dopyt</th><th class="num">Vyhraté</th><th class="num">ROI</th></tr>${cs.map(c=>{const s=campStats(c);return `<tr class="cl" data-a="campEdit" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.goal?`<div class="small mut">${esc(c.goal)}</div>`:''}</td><td>${esc(lbl(CHAN,c.channel))}</td><td>${fdate(c.start)}${c.end?' – '+fdate(c.end):''}</td><td>${badge(lbl(CSTAT,c.status),c.status==='bezi'?'ok':'')}</td><td class="num">${eur(c.budget)}</td><td class="num">${eur(c.spent)}</td><td class="num">${s.leads}</td><td class="num">${s.cpl?eur(s.cpl):''}</td><td class="num">${s.won} · ${eur(s.wv)}</td><td class="num" style="${s.roi!=null&&s.roi<0?'color:var(--bad)':'color:var(--ok)'}">${s.roi!=null?s.roi+' %':''}</td></tr>`}).join('')||'<tr><td colspan="10" class="empty">Zatiaľ žiadne kampane.</td></tr>'}</table></div><p class="small mut">Dopyty a vyhraté zákazky sa počítajú z obchodných príležitostí, pri ktorých je vybraná táto kampaň.</p></div>`;
+  a=`<button class="btn p" data-a="campNew">+ Kampaň</button>`}
+ else if(tab==='newsletter'){const sent=L('outbox').filter(o=>o.kind==='hromadny').sort((x,y)=>(y.at||0)-(x.at||0));
+  h+=`<div class="card"><h2>Ako to funguje</h2><p class="small">Vyber, komu chceš písať (podľa zamerania, typu a súhlasu s marketingom). Napíš text, slovo <code>{meno}</code> sa nahradí menom človeka. E-maily odošle e-mailový agent z tvojho Gmailu, každému zvlášť. Gmail dovolí asi 100 až 500 správ denne.</p>${agentBadge()}</div>
+  <div class="card"><h2>Odoslané a čakajúce</h2>${sent.length?`<div class="tw"><table><tr><th>Kedy</th><th>Predmet</th><th>Kampaň</th><th class="num">Príjemcov</th><th>Stav</th></tr>${sent.map(o=>`<tr><td>${fdt(o.at)}</td><td>${esc(o.subject)}</td><td>${esc((G('campaigns',o.campaignId)||{}).name||'')}</td><td class="num">${(o.to||[]).length}</td><td>${outBadge(o)}</td></tr>`).join('')}</table></div>`:'<div class="empty">Zatiaľ nič.</div>'}</div>`;
+  a=`<button class="btn p" data-a="bulkNew">✉ Nový hromadný e-mail</button>`}
+ else if(tab==='obsah'){const ps=L('posts').sort((x,y)=>(x.date||'9').localeCompare(y.date||'9'));const up=ps.filter(p=>p.status!=='zverejnene'||p.date>=dstr(Date.now()-14*864e5));
+  h+=`<div class="kan" style="grid-template-columns:repeat(4,minmax(220px,1fr))">${PSTAT.map(([k,l])=>{const c=up.filter(p=>p.status===k);return `<div class="col"><h3>${l}<span>${c.length}</span></h3>${c.map(p=>`<div class="tc" data-a="postEdit" data-id="${p.id}"><div><b>${esc(p.topic)}</b></div><div class="m"><span>${esc(lbl(CHAN,p.channel))}</span>${p.date?`<span>📅 ${fdate(p.date)}</span>`:''}${p.owner?`<span>👤 ${esc(uname(p.owner))}</span>`:''}</div></div>`).join('')}</div>`}).join('')}</div><p class="small mut">Príspevky na sociálne siete, články, fotky realizácií. Naplánované príspevky vidíš aj v kalendári.</p>`;
+  a=`<button class="btn p" data-a="postNew">+ Príspevok</button>`}
+ else{const ds=L('deals');const by={};ds.forEach(d=>{const k=d.campaignId?'k:'+d.campaignId:'s:'+(d.source||'');(by[k]=by[k]||[]).push(d)});
+  const SRC={odporucanie:'Odporúčanie',web:'Web',socialne:'Sociálne siete',opakovany:'Stály zákazník',architekt:'Cez architekta',ine:'Iné','':'Neuvedené'};
+  const rows=Object.entries(by).map(([k,a])=>{const won=a.filter(d=>d.stage==='vyhrate'),lost=a.filter(d=>d.stage==='prehrate');return {n:k.startsWith('k:')?'📣 '+((G('campaigns',k.slice(2))||{}).name||'kampaň'):(SRC[k.slice(2)]||k.slice(2)),c:a.length,w:won.length,wv:won.reduce((s,d)=>s+(Number(d.value)||0),0),conv:won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100):null}}).sort((x,y)=>y.wv-x.wv);
+  h+=`<div class="card"><div class="tw"><table><tr><th>Zdroj</th><th class="num">Dopytov</th><th class="num">Vyhraté</th><th class="num">Hodnota vyhratých</th><th class="num">Úspešnosť</th><th>Podiel</th></tr>${rows.map(r=>{const tot=rows.reduce((s,x)=>s+x.wv,0)||1;return `<tr><td><b>${esc(r.n)}</b></td><td class="num">${r.c}</td><td class="num">${r.w}</td><td class="num">${eur(r.wv)}</td><td class="num">${r.conv!=null?r.conv+' %':''}</td><td style="min-width:120px">${bar(r.wv/tot*100)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Zatiaľ žiadne dáta.</td></tr>'}</table></div><p class="small mut">Zdroj a kampaň nastavíš v každej obchodnej príležitosti.</p></div>`}
+ return {t:'Marketing',h,a};
+};
+function campForm(c){const isNew=!c.id;form(isNew?'Nová kampaň':'Kampaň',[{k:'name',l:'Názov',req:1},{k:'channel',l:'Kanál',t:'select',o:CHAN,half:1},{k:'status',l:'Stav',t:'select',o:CSTAT,half:1},{k:'start',l:'Začiatok',t:'date',half:1},{k:'end',l:'Koniec',t:'date',half:1},{k:'budget',l:'Rozpočet €',t:'number',half:1},{k:'spent',l:'Minuté €',t:'number',half:1},{k:'leadsManual',l:'Dopyty mimo CRM (napr. telefonáty)',t:'number',half:1},{k:'owner',l:'Zodpovedá',t:'user',half:1},{k:'goal',l:'Cieľ kampane',ph:'10 dopytov na kuchyne v BA'},{k:'url',l:'Odkaz (reklama, stránka)',t:'url'},{k:'note',l:'Poznámka / vyhodnotenie',t:'textarea'}],c,async o=>{if(isNew)await DB.add('campaigns',Object.assign(o,{at:Date.now()}));else await DB.upd('campaigns',c.id,o)},isNew?'':delBtn('campaigns',c.id));if(!isNew)bindDel('campaigns',c.id)}
+function postForm(p){const isNew=!p.id;form(isNew?'Nový príspevok':'Príspevok',[{k:'topic',l:'Téma',req:1,ph:'Hotová kuchyňa Pezinok – pred a po'},{k:'channel',l:'Kanál',t:'select',o:CHAN,half:1},{k:'status',l:'Stav',t:'select',o:PSTAT,half:1},{k:'date',l:'Dátum zverejnenia',t:'date',half:1},{k:'owner',l:'Pripraví',t:'user',half:1},{k:'projectId',l:'Projekt (fotky z denníka)',t:'project'},{k:'text',l:'Text príspevku',t:'textarea'},{k:'url',l:'Odkaz na zverejnený príspevok',t:'url'}],p,async o=>{if(isNew)await DB.add('posts',Object.assign(o,{at:Date.now()}));else await DB.upd('posts',p.id,o)},isNew?'':delBtn('posts',p.id));if(!isNew)bindDel('posts',p.id)}
+function bulkForm(){
+ const segs=()=>{const z=[...document.querySelectorAll('#bz input:checked')].map(x=>x.value),t=$('#bt').value,all=$('#bc').checked;return L('contacts').filter(c=>c.email&&/@/.test(c.email)&&(all||c.consent)&&(!t||c.type===t)&&(!z.length||(c.zamer||[]).some(x=>z.includes(x))))};
+ modal(`<h3>Hromadný e-mail</h3><div class="f"><label>Komu – zameranie (nič = všetci)<div class="mchk" id="bz">${ZAMER.map(([k,l])=>`<span><input type="checkbox" value="${k}"> ${esc(l)}</span>`).join('')}</div></label>
+ <div class="two"><label>Typ<select id="bt">${opts(CTYPE,'','Všetky typy')}</select></label><label>Kampaň<select id="bk">${opts(L('campaigns').map(c=>[c.id,c.name]),'','— žiadna —')}</select></label></div>
+ <label><span><input type="checkbox" id="bc" style="width:auto"> poslať aj ľuďom bez súhlasu s marketingom (len pracovné oznámenia, nie reklama)</span></label>
+ <div id="bn" class="small"></div><label>Predmet<input id="bs" required></label><label>Text (slovo {meno} sa nahradí krstným menom)<textarea id="bb" style="min-height:180px">Dobrý deň {meno},\n\n\n\nS pozdravom\n${esc(ME.name)}\n${esc((D.meta.company||{}).name||'')}</textarea></label>
+ <div class="row"><button class="btn p" id="bgo">Odoslať</button><button class="btn" data-a="close">Zrušiť</button></div></div>`);
+ const upd=()=>{const s=segs();$('#bn').innerHTML=`Príjemcov: <b>${s.length}</b>${s.length?' – '+s.slice(0,6).map(c=>esc(c.name)).join(', ')+(s.length>6?'…':''):''}`};
+ ['#bz','#bt','#bc'].forEach(x=>$(x).addEventListener('change',upd));upd();
+ $('#bgo').onclick=async()=>{const s=segs(),sub=$('#bs').value.trim(),body=$('#bb').value;if(!s.length||!sub){toast('Vyber príjemcov a napíš predmet');return}
+  $('#bgo').disabled=true;try{await DB.add('outbox',{kind:'hromadny',to:s.map(c=>({email:c.email.trim(),name:c.name})),subject:sub,body,campaignId:$('#bk').value,status:'caka',uid:ME.id,name:ME.name,at:Date.now(),marketing:!$('#bc').checked});closeModal();toast('Zaradené na odoslanie ('+s.length+')')}catch(e){$('#bgo').disabled=false}};
+}
+
+/* ---------- E-mailový agent (Gmail) ---------- */
+const MCAT=[['dopyt','🆕 Nový dopyt'],['zakaznik','🏠 Zákazník'],['dodavatel','🚚 Dodávateľ'],['faktura','💶 Faktúra / platba'],['urady','🏛️ Úrady, banka'],['interne','👥 Interné'],['marketing','📣 Reklama, newslettre'],['ostatne','📄 Ostatné']];
+const MPRIO={vysoka:['Vysoká','bad'],stredna:['Stredná','warn'],nizka:['Nízka','']};
+function outBadge(o){return o.status==='odoslane'?badge('Odoslané '+(o.sentCount!=null?o.sentCount+'×':''),'ok'):o.status==='chyba'?badge('Chyba','bad'):o.status==='odosiela'?badge('Odosiela sa','info'):badge('Čaká na agenta','warn')}
+function agentBadge(){const a=D.meta.agent||{};if(!a.lastRun)return `<p>${badge('Agent ešte nebeží','warn')} <a href="#/posta/agent">Nastaviť agenta</a></p>`;const min=Math.round((Date.now()-a.lastRun)/60000);return `<p>${badge(min<20?'Agent beží':'Agent neodpovedá '+min+' min',min<20?'ok':'bad')} <span class="small mut">naposledy ${fdt(a.lastRun)}${a.quota!=null?' · zostáva '+a.quota+' e-mailov na dnes':''}${a.error?' · chyba: '+esc(a.error):''}</span></p>`}
+VIEWS.posta=()=>{
+ const tab=ROUTE[1]||'dorucene';
+ let h=`<div class="tabs">${[['dorucene','Doručená pošta'],['odoslane','Odoslané'],['agent','Nastavenie agenta']].map(([k,l])=>`<a class="${tab===k?'on':''}" href="#/posta/${k}">${l}</a>`).join('')}</div>`;
+ if(tab==='dorucene'){const f=VIEWS.mf||'';const st=VIEWS.ms||'nove';
+  let ms=L('mail').sort((a,b)=>(b.date||0)-(a.date||0));if(st)ms=ms.filter(m=>(m.status||'nove')===st);
+  const cnt=k=>ms.filter(m=>m.category===k).length;if(f)ms=ms.filter(m=>m.category===f);
+  h+=agentBadge()+`<div class="row" style="margin-bottom:10px"><a href="#" class="b ${!f?'info':''}" data-a="mf" data-v="">Všetko</a>${MCAT.map(([k,l])=>cnt(k)?`<a href="#" class="b ${f===k?'info':''}" data-a="mf" data-v="${k}">${l} ${cnt(k)}</a>`:'').join(' ')}<span style="flex:1"></span><select class="inp s" data-ch="ms">${opts([['nove','Nevybavené'],['vybavene','Vybavené'],['','Všetky']],st)}</select></div>
+  <div class="card">${ms.length?`<div class="list">${ms.map(m=>`<div><div class="row"><b>${esc(m.fromName||m.from||'')}</b><span class="small mut">${esc(m.fromEmail||'')}</span>${badge(lbl(MCAT,m.category))}${m.priority?badge(...(MPRIO[m.priority]||['',''])):''}<span style="flex:1"></span><span class="small mut">${fdt(m.date)}</span></div>
+   <div><b>${esc(m.subject||'(bez predmetu)')}</b></div><div class="small" style="white-space:pre-wrap">${esc(m.summary||m.snippet||'')}</div>${m.action?`<div class="small" style="color:var(--pri2)">➡ ${esc(m.action)}</div>`:''}${m.draft?`<div class="small mut">✍ Návrh odpovede je pripravený v Gmaile ako koncept.</div>`:''}
+   <div class="row" style="margin-top:6px"><a class="btn s" target="_blank" rel="noopener" href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(m.threadId||m.id)}">Otvoriť v Gmaile ↗</a>${can.crm()&&['dopyt','zakaznik'].includes(m.category)?`<button class="btn s" data-a="mailDeal" data-id="${m.id}">→ Obchodná príležitosť</button>`:''}<button class="btn s" data-a="mailTask" data-id="${m.id}">→ Úloha</button>${(m.status||'nove')==='nove'?`<button class="btn s g" data-a="mailDone" data-id="${m.id}">✓ Vybavené</button>`:''}</div></div>`).join('')}</div>`:'<div class="empty">Žiadne e-maily. Agent sem zapisuje nové správy z Gmailu každých 5 minút.</div>'}</div>`}
+ else if(tab==='odoslane'){const os=L('outbox').sort((a,b)=>(b.at||0)-(a.at||0));
+  h+=agentBadge()+`<div class="card"><div class="tw"><table><tr><th>Kedy</th><th>Kto</th><th>Komu</th><th>Predmet</th><th>Stav</th></tr>${os.map(o=>`<tr><td>${fdt(o.at)}</td><td>${esc(o.name||'')}</td><td class="small">${(o.to||[]).slice(0,3).map(t=>esc(t.name||t.email)).join(', ')}${(o.to||[]).length>3?' +'+((o.to||[]).length-3):''}</td><td>${esc(o.subject)}</td><td>${outBadge(o)}${o.error?`<div class="small" style="color:var(--bad)">${esc(o.error)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nič odoslané.</td></tr>'}</table></div></div>`}
+ else{const c=D.meta.agentcfg||{};
+  h+=`<div class="card"><h2>Stav</h2>${agentBadge()}</div>
+  <div class="card"><h2>Čo agent robí</h2><ul class="small"><li>Každých 5 minút prečíta nové e-maily v Gmaile firmy a <b>roztriedi ich</b> do štítkov „Portál/…“ (nový dopyt, zákazník, dodávateľ, faktúra, úrady…).</li><li>Ku každému napíše <b>krátke zhrnutie a čo treba urobiť</b> a ukáže ho tu v portáli.</li><li>Ak je zapnuté, pripraví <b>návrh odpovede ako koncept</b> v Gmaile. Sám nikdy neodpovedá, odoslanie je vždy na tebe.</li><li><b>Odosiela e-maily</b>, ktoré napíšeš v portáli (jednotlivé aj hromadné), z tvojho Gmailu.</li></ul><p class="small mut">Triedenie a zhrnutia robí umelá inteligencia Claude. Text e-mailov sa na to posiela do Anthropic API. Bez kľúča API agent triedi len podľa kľúčových slov.</p></div>
+  <div class="card"><h2>Nastavenia</h2><div class="f" style="max-width:560px"><label><span><input type="checkbox" id="ac_draft" style="width:auto"${c.autoDraft!==false?' checked':''}> pripravovať návrhy odpovedí do konceptov v Gmaile</span></label><label>Podpis pod e-maily<textarea id="ac_sig">${esc(c.signature||'')}</textarea></label><label>Pokyny pre agenta (čím sa firma zaoberá, ako odpovedať)<textarea id="ac_ctx" placeholder="Sme stolárska firma z Pezinka, robíme kuchyne a interiéry na mieru. Odpovedáme vykaním, stručne. Dopyty smerujeme na obhliadku.">${esc(c.context||'')}</textarea></label><label>Ignorovať odosielateľov (oddelené čiarkou)<input id="ac_ign" value="${esc(c.ignore||'')}" placeholder="noreply@, newsletter@"></label><div><button class="btn p" data-a="agentSave">Uložiť</button></div></div></div>
+  <div class="card"><h2>Inštalácia (raz, cca 5 minút)</h2><ol class="small"><li>Prihlás sa do Google účtu, ktorý vlastní Firebase projekt a firemný Gmail.</li><li>Otvor <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nový projekt</a>, pomenuj ho „Portál – e-mailový agent“.</li><li>Obsah súboru <a href="https://github.com/milanhesko-beep/firemny-portal/blob/main/agent/Code.gs" target="_blank" rel="noopener">agent/Code.gs</a> vlož do Code.gs. V Nastaveniach projektu zapni „Zobraziť appsscript.json“ a vlož obsah <a href="https://github.com/milanhesko-beep/firemny-portal/blob/main/agent/appsscript.json" target="_blank" rel="noopener">agent/appsscript.json</a>.</li><li>V Nastaveniach projektu → Vlastnosti skriptu pridaj <code>ANTHROPIC_API_KEY</code> s tvojím kľúčom z console.anthropic.com (nepovinné, bez neho triedi podľa slov).</li><li>Vyber funkciu <code>nastavit</code> a klikni Spustiť. Google sa opýta na povolenia, potvrď ich. Agent sa odvtedy spúšťa sám každých 5 minút.</li><li>Ak je firemný Gmail iný účet ako ten, čo vlastní Firebase, pridaj ho vo Firebase konzole (Nastavenia projektu → Používatelia a povolenia) ako Editor.</li></ol><p class="small mut">Funkcia <code>test</code> overí spojenie bez zásahu do Gmailu, <code>vypnut</code> agenta zastaví. S kľúčom Claude sa text prichádzajúcich e-mailov posiela na triedenie do Anthropic API; bez kľúča zostáva všetko v Google.</p></div>`}
+ return {t:'E-mail a agent',h,a:`<button class="btn p" data-a="mailNew">✉ Napísať</button>`};
+};
+function mailForm(to){
+ const sig=(D.meta.agentcfg||{}).signature||'';
+ form('Nový e-mail',[{k:'to',l:'Komu (e-maily oddelené čiarkou)',req:1},{k:'subject',l:'Predmet',req:1},{k:'body',l:'Text',t:'textarea',d:'\n\n'+sig}],{to:to||''},async o=>{
+  const list=o.to.split(/[,;\s]+/).map(s=>s.trim()).filter(s=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));if(!list.length){toast('Zadaj platný e-mail');throw 0}
+  const named=list.map(e=>{const c=L('contacts').find(c=>(c.email||'').toLowerCase()===e.toLowerCase());return {email:e,name:c?c.name:''}});
+  await DB.add('outbox',{kind:'jeden',to:named,subject:o.subject,body:o.body,status:'caka',uid:ME.id,name:ME.name,at:Date.now()});toast('Odošle sa do pár minút')});
+ const b=$('#f_body');if(b)b.style.minHeight='200px';
+}
+Object.assign(ACT,{
+ conNew:()=>conForm2(null),conEdit:d=>{closeModal();setTimeout(()=>conForm2(G('contacts',d.id)),0)},conView:d=>conView(G('contacts',d.id)),
+ conCsv:()=>csv('kontakty-'+today(),[CSVCOLS.map(c=>c[1]),...L('contacts').map(c=>CSVCOLS.map(([k])=>k==='zamer'?(c.zamer||[]).map(z=>lbl(ZAMER,z)).join(', '):k==='type'?lbl(CTYPE,c.type):k==='consent'?(c.consent?'áno':'nie'):k==='company'?(cname(c.companyId)||c.company||''):(c[k]||'')))]),
+ mailTo:d=>{const c=G('contacts',d.id);closeModal();setTimeout(()=>mailForm(c.email),0)},
+ campNew:()=>campForm({status:'planovana',start:today(),owner:ME.id}),campEdit:d=>campForm(G('campaigns',d.id)),
+ postNew:()=>postForm({status:'napad',owner:ME.id}),postEdit:d=>postForm(G('posts',d.id)),
+ bulkNew:bulkForm,mailNew:()=>mailForm(''),
+ mf:d=>{VIEWS.mf=d.v;render()},
+ mailDone:d=>DB.upd('mail',d.id,{status:'vybavene',doneBy:ME.id,doneAt:Date.now()}),
+ mailTask:d=>{const m=G('mail',d.id);taskForm({title:(m.action||m.subject||'E-mail').slice(0,120),desc:'E-mail od '+(m.fromName||'')+' <'+(m.fromEmail||'')+'>\n'+(m.summary||'')+'\nhttps://mail.google.com/mail/u/0/#all/'+(m.threadId||m.id),assignee:ME.id,status:'todo',priority:m.priority==='vysoka'?'hi':'mid'})},
+ mailDeal:async d=>{const m=G('mail',d.id);const em=(m.fromEmail||'').toLowerCase();let c=L('companies').find(x=>(x.email||'').toLowerCase()===em)||(L('contacts').find(x=>(x.email||'').toLowerCase()===em&&x.companyId)&&G('companies',L('contacts').find(x=>(x.email||'').toLowerCase()===em).companyId));
+  let cid=c&&c.id;if(!cid)cid=await DB.add('companies',{name:m.company||m.fromName||em,kind:'zakaznik',email:m.fromEmail||'',contact:m.fromName||'',owner:ME.id,at:Date.now()});
+  await DB.add('activities',{companyId:cid,type:'email',date:today(),text:(m.subject||'')+'\n'+(m.summary||''),uid:ME.id,name:ME.name,at:Date.now()});
+  await DB.upd('mail',m.id,{status:'vybavene',doneBy:ME.id,doneAt:Date.now()});
+  dealForm({companyId:cid,stage:'dopyt',owner:ME.id,prob:30,title:(m.subject||'').slice(0,100),source:'web',note:m.summary||'',next:dstr(Date.now()+864e5),nextStep:'Odpovedať / zavolať'})},
+ agentSave:()=>DB.set('meta','agentcfg',{autoDraft:$('#ac_draft').checked,signature:$('#ac_sig').value,context:$('#ac_ctx').value,ignore:$('#ac_ign').value}).then(()=>toast('Uložené')),
+});
+Object.assign(CH,{
+ kz:el=>{VIEWS.kf=Object.assign({},VIEWS.kf,{z:el.value});render()},kt:el=>{VIEWS.kf=Object.assign({},VIEWS.kf,{t:el.value});render()},ks:el=>{VIEWS.kf=Object.assign({},VIEWS.kf,{s:el.value});render()},
+ ms:el=>{VIEWS.ms=el.value;render()},
+ conImport:el=>{const f=el.files[0];el.value='';if(f)importContacts(f)},
+});
+
+/* napojenie: kalendár, hľadanie */
+const _calEvents=calEvents;
+calEvents=function(){const ev=_calEvents();if(can.mkt()){L('posts').filter(p=>p.status!=='zverejnene'&&p.date).forEach(p=>ev.push({date:p.date,ico:'📣',txt:lbl(CHAN,p.channel)+': '+p.topic,href:'#/marketing/obsah',cls:'info'}));L('campaigns').filter(c=>c.status!=='skoncena'&&c.end).forEach(c=>ev.push({date:c.end,ico:'📣',txt:'Koniec kampane: '+c.name,href:'#/marketing',cls:''}))}return ev};
+const _searchIndex=searchIndex;
+searchIndex=function(){const r=_searchIndex().filter(x=>x.ico!=='📇');
+ L('contacts').forEach(c=>r.push({ico:'📇',title:String(c.name||''),sub:[c.position,cname(c.companyId)||c.company,(c.zamer||[]).map(z=>lbl(ZAMER,z)).join(', '),c.city,c.mobile||c.phone,c.email].filter(Boolean).join(' · '),href:null,act:'conView',id:c.id}));
+ if(can.mkt()){L('campaigns').forEach(c=>r.push({ico:'📣',title:c.name,sub:'Kampaň · '+lbl(CHAN,c.channel),href:null,act:'campEdit',id:c.id}));L('mail').forEach(m=>r.push({ico:'✉️',title:m.subject||'(bez predmetu)',sub:[m.fromName,m.fromEmail,lbl(MCAT,m.category)].filter(Boolean).join(' · '),href:'#/posta'}))}
+ return r};
+
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
@@ -1120,7 +1298,22 @@ function seed(){
  D.goals={k1:{title:'Nová CNC linka',owner:'u1',target:d(150),status:'prebieha',area:'výroba',desc:'Zvýšiť kapacitu o 40 %.',milestones:[{t:'Výber dodávateľa',done:true,due:d(-20)},{t:'Financovanie / leasing',done:true,due:d(10)},{t:'Úprava haly a elektro',done:false,due:d(60)},{t:'Inštalácia a zaškolenie',done:false,due:d(140)}]},k2:{title:'Nový web a referencie',owner:'u2',target:d(90),status:'prebieha',area:'obchod',milestones:[{t:'Fotky 10 realizácií',done:true},{t:'Texty a ceny',done:false,due:d(30)},{t:'Spustenie',done:false,due:d(90)}]}};
  D.invoices={n1:{dir:'vydana',number:'FV-2026-118',companyId:'f1',projectId:'p1',amount:14400,issued:d(-40),due:d(-26),paid:d(-27)},n2:{dir:'vydana',number:'FV-2026-131',companyId:'f1',projectId:'p1',amount:19200,issued:d(-20),due:d(-6),paid:''},n3:{dir:'prijata',number:'2026/889',companyId:'f4',projectId:'p1',amount:1402,issued:d(-10),due:d(4),paid:''},n4:{dir:'prijata',number:'KP-552',companyId:'f5',amount:1195,issued:d(-30),due:d(0),paid:''}};
  D.diary={j1:{projectId:'p1',uid:'u4',name:'Marek Horváth',text:'Korpusy kuchyne narezané a olepené. Chýba 1 doska DTD – objednané u Drevoplacu.',photos:[],at:t(-1,14)},j2:{projectId:'p1',uid:'u3',name:'Peter Kováč',text:'Klientka chce zmeniť úchytky na čierne matné. Doplnené do výkresu rev. C.',photos:[],at:t(-3,10)}};
- D.contacts={c1:{name:'Ing. Kráľová',company:'Rodina Kráľová',type:'klient',phone:'+421 905 111 222',email:'kralova@example.com'},c2:{name:'Drevoplac s.r.o.',type:'dodavatel',phone:'+421 2 4444 5555',email:'objednavky@example.com',note:'DTD, MDF – dodanie do 3 dní'}};
+ D.contacts={c1:{name:'Ing. Jana Kráľová',position:'majiteľka domu',companyId:'f1',type:'klient',zamer:['developer'],mobile:'+421 905 111 222',email:'kralova@example.com',street:'Za hradbami 12',city:'Pezinok',zip:'902 01',country:'Slovensko',pref:'telefon',consent:true,consentAt:d(-30)},
+  c2:{name:'Rastislav Drevo',position:'obchodný zástupca',companyId:'f4',type:'dodavatel',zamer:['material','stolarstvo'],mobile:'+421 911 222 333',phone:'+421 2 4444 5555',email:'objednavky@example.com',web:'https://example.com',street:'Priemyselná 5',city:'Senec',zip:'903 01',country:'Slovensko',ico:'35123456',dic:'2020123456',icdph:'SK2020123456',iban:'SK31 1100 0000 0026 1234 5678',pref:'email',rating:5,note:'DTD, MDF – dodanie do 3 dní'},
+  c3:{name:'Ing. Martin Strecha',position:'konateľ',company:'StrechyPro s.r.o.',type:'subdodavatel',zamer:['strecha','fasada'],mobile:'+421 903 444 555',email:'info@strechy.example.com',city:'Trnava',zip:'917 01',country:'Slovensko',ico:'47111222',region:'TT, BA',pref:'telefon',rating:4,consent:true},
+  c4:{name:'Ing. arch. Zuzana Lineárna',position:'architektka',company:'Studio Línia',type:'ine',zamer:['architektura','interier'],mobile:'+421 948 777 888',email:'zuzana@linia.example.com',street:'Obchodná 40',city:'Bratislava',zip:'811 06',country:'Slovensko',pref:'email',rating:5,consent:true,note:'Posiela nám klientov na kuchyne, 5 % provízia.'},
+  c5:{name:'Pavol Elektrikár',position:'živnostník',type:'subdodavatel',zamer:['elektro'],mobile:'+421 907 123 987',email:'pavol.elektro@example.com',city:'Modra',country:'Slovensko',ico:'50123987',region:'okolie PK',pref:'sms',rating:4},
+  c6:{name:'Mgr. Peter Stavbyvedúci',position:'stavbyvedúci',company:'Stavby Západ a.s.',type:'klient',zamer:['stavba','dozor'],mobile:'+421 902 333 111',email:'stavby@zapad.example.com',street:'Hlavná 1',city:'Trnava',zip:'917 01',country:'Slovensko',ico:'31999888',pref:'telefon',consent:true}};
+ D.campaigns={k1:{name:'Kuchyne na jar – Facebook',channel:'facebook',status:'bezi',start:d(-20),end:d(25),budget:600,spent:340,owner:'u2',goal:'15 dopytov na kuchyne v BA a PK'},k2:{name:'Newsletter pre architektov',channel:'email',status:'skoncena',start:d(-60),end:d(-55),budget:0,spent:0,owner:'u1',goal:'Pripomenúť sa architektom',leadsManual:2}};
+ D.deals.g1.campaignId='k1';if(D.deals.g4)D.deals.g4.campaignId='k1';
+ D.posts={q1:{topic:'Hotová kuchyňa Pezinok – pred a po',channel:'instagram',status:'pripravuje',date:d(3),owner:'u3',projectId:'p1'},q2:{topic:'Ako vybrať pracovnú dosku',channel:'web',status:'napad',owner:'u2'},q3:{topic:'Reštaurácia Dunaj – realizácia',channel:'facebook',status:'naplanovane',date:d(8),owner:'u2',projectId:'p3'},q4:{topic:'Vianočné prianie zákazníkom',channel:'email',status:'zverejnene',date:d(-2),owner:'u1'}};
+ D.mail={m1:{threadId:'demo1',fromName:'Katarína Nová',fromEmail:'k.nova@example.com',subject:'Dopyt – kuchynská linka do bytu',summary:'Chce kuchyňu do bytu 3+1 v Bratislave, cca 3,6 m, rozpočet do 8 000 €. Pýta sa na termín obhliadky.',action:'Zavolať a dohodnúť obhliadku',category:'dopyt',priority:'vysoka',draft:true,date:t(0,8,12),status:'nove'},
+  m2:{threadId:'demo2',fromName:'Drevoplac s.r.o.',fromEmail:'objednavky@example.com',subject:'Potvrdenie objednávky OBJ-045',summary:'Potvrdzujú 30 ks DTD 18 biela, dodanie o 3 dni.',action:'Skontrolovať termín dodania',category:'dodavatel',priority:'stredna',date:t(-1,14,3),status:'nove'},
+  m3:{threadId:'demo3',fromName:'Banka',fromEmail:'info@banka.example.com',subject:'Výpis z účtu – november',summary:'Mesačný výpis z účtu v prílohe.',action:'Poslať účtovníčke',category:'urady',priority:'nizka',date:t(-1,9,30),status:'nove'},
+  m4:{threadId:'demo4',fromName:'TechPark a.s.',fromEmail:'simko@example.com',subject:'Faktúra FV-2026-131 – otázka',summary:'Pýtajú sa, či je v sume aj montáž recepcie.',action:'Odpovedať, montáž je v cene',category:'faktura',priority:'stredna',draft:true,date:t(-2,11,0),status:'nove'},
+  m5:{threadId:'demo5',fromName:'Veľtrh Nábytok',fromEmail:'news@example.com',subject:'Pozvánka na veľtrh 2027',summary:'Reklamný newsletter.',action:'',category:'marketing',priority:'nizka',date:t(-3,7,0),status:'nove'}};
+ D.outbox={x1:{kind:'hromadny',to:[{email:'zuzana@linia.example.com',name:'Ing. arch. Zuzana Lineárna'}],subject:'Novinky pre architektov',body:'Dobrý deň {meno}, …',campaignId:'k2',status:'odoslane',sentCount:1,uid:'u1',name:'Ján Majer',at:t(-57,10),marketing:true}};
+ D.meta.agent={lastRun:Date.now()-3*60000,quota:96};D.meta.agentcfg={autoDraft:true,signature:'S pozdravom\nJán Majer\nUkážka s.r.o.',context:'Sme stolárska firma z Pezinka, robíme kuchyne a interiéry na mieru.'};
  saveLocal();
 }
 

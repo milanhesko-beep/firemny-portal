@@ -68,7 +68,7 @@ service cloud.firestore {
     // ---- Spoločné moduly ----
     match /announcements/{id} { allow read: if active(); allow write: if mgmt(); }
     match /documents/{id}     { allow read: if active(); allow write: if mgmt(); }
-    match /contacts/{id}      { allow read: if active(); allow write: if proj(); }
+    match /contacts/{id}      { allow read: if active(); allow create, update: if proj() || shop(); allow delete: if proj(); }
     match /projects/{id} {
       allow read: if active();
       allow create, update: if proj();
@@ -154,6 +154,26 @@ service cloud.firestore {
       allow create: if active() && willBeMine() && request.resource.data.photos.size() <= 3;
       allow update, delete: if mgmt() || (active() && mine());
     }
+
+    // ---- Marketing a e-mailový agent (len vedenie) ----
+    // E-mailový agent (Google Apps Script) zapisuje cez REST s OAuth tokenom vlastníka projektu,
+    // ten pravidlá obchádza. Klient z portálu smie len toto:
+    match /campaigns/{id} { allow read, write: if mgmt(); }
+    match /posts/{id}     { allow read, write: if mgmt(); }
+    match /mail/{id} {
+      allow read: if mgmt();
+      allow update: if mgmt() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneBy', 'doneAt']);
+      allow delete: if owner();
+    }
+    match /outbox/{id} {
+      allow read: if mgmt();
+      allow create: if mgmt() && willBeMine() && request.resource.data.status == 'caka'
+        && request.resource.data.to is list && request.resource.data.to.size() <= 2000;
+      allow update: if mgmt() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status == 'zrusene';
+      allow delete: if mgmt();
+    }
+    match /meta/agent    { allow read: if mgmt(); }
+    match /meta/agentcfg { allow read, write: if mgmt(); }
 
     // ---- Iba majiteľ: hodinové sadzby ----
     match /rates/{uid} { allow read, write: if owner(); }

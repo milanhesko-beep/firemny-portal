@@ -6,7 +6,13 @@ Jedna PWA appka (`index.html`) + Firebase (prihlásenie a databáza). Hosting: G
 ## Moduly
 Nástenka a oznamy · Dochádzka · Žiadosti so schvaľovaním (dovolenka, PN, nákup, výdavky) · Projekty a zákazky ·
 Výkresy s revíziami a schvaľovaním · Úlohy (kanban) · Dielňa: výrobné zákazky, sklad, pohyby skladu, stroje a servis ·
-Výkaz hodín na projekty · Obchod (CRM): zákazníci, príležitosti, aktivity · Dodávatelia a objednávky · Agenda firmy (opakované termíny) · Dlhodobé úlohy a ciele · Faktúry vydané/prijaté · Kalendár všetkých termínov · Dokumenty · Kontakty · Reporty pre vedenie · Ľudia a prístupy · Nastavenia a záloha.
+Výkaz hodín na projekty · Obchod (CRM): zákazníci, príležitosti, aktivity · Dodávatelia a objednávky · Agenda firmy (opakované termíny) · Dlhodobé úlohy a ciele · Faktúry vydané/prijaté · Kalendár všetkých termínov · Dokumenty · Kontakty (zameranie, funkcia, adresa, IČO/DIČ/IBAN, súhlas GDPR, import/export CSV) · Marketing (kampane s ROI, newsletter podľa zamerania, obsahový plán, zdroje zákaziek) · E-mail a agent · Reporty pre vedenie · Ľudia a prístupy · Nastavenia a záloha.
+
+## E-mailový agent
+Súbory v `agent/` sa vkladajú do Google Apps Script (návod je v portáli: E-mail a agent → Nastavenie agenta).
+Agent každých 5 minút odošle e-maily napísané v portáli a roztriedi novú poštu v Gmaile (štítky „Portál/…“, zhrnutie, návrh odpovede ako koncept).
+S kľúčom `ANTHROPIC_API_KEY` triedi cez Claude (`claude-opus-5-5`, so zapnutým server-side fallbackom), bez neho podľa kľúčových slov.
+Sám nikdy neodpovedá. Odpoveď „ODHLÁSIŤ“ zruší súhlas kontaktu s marketingom.
 
 ## Roly
 | | Majiteľ | Manažér | Architekt | Dielňa | Zamestnanec |
