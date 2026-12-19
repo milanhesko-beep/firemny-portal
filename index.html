@@ -494,7 +494,7 @@ VIEWS.projekt=()=>{
 function drawTable(ds,pid){
  ds=ds.sort((a,b)=>(b.at||0)-(a.at||0));
  return `${can.proj()?`<div class="row" style="margin-bottom:10px"><button class="btn p" data-a="drawNew" data-p="${pid||''}">+ Pridať výkres / revíziu</button></div>`:''}<div class="card"><div class="tw"><table><tr><th>Názov</th><th>Rev.</th>${pid?'':'<th>Projekt</th>'}<th>Autor</th><th>Dátum</th><th>Stav</th><th>Súbor</th><th></th></tr>
- ${ds.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.note?`<div class="small mut">${esc(d.note)}</div>`:''}</td><td>${esc(d.rev||'')}</td>${pid?'':`<td>${esc(pname(d.projectId))}</td>`}<td>${esc(uname(d.author))}</td><td>${fdate(d.at)}</td><td>${badge(...(DSTAT[d.status]||['?']))}${d.decidedByName?`<div class="small mut">${esc(d.decidedByName)}</div>`:''}</td><td>${safeUrl(d.url)?`<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">otvoriť ↗</a>`:''}</td>
+ ${ds.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.note?`<div class="small mut">${esc(d.note)}</div>`:''}</td><td>${esc(d.rev||'')}</td>${pid?'':`<td>${esc(pname(d.projectId))}</td>`}<td>${esc(uname(d.author))}</td><td>${fdate(d.at)}</td><td>${badge(...(DSTAT[d.status]||['?']))}${d.decidedByName?`<div class="small mut">${esc(d.decidedByName)}</div>`:''}</td><td>${L('files').filter(f=>f.kind==='drawing'&&f.rid===d.id).map(f=>`<a href="#" data-a="fileOpen" data-id="${f.id}">${ficon(f.mime)} ${esc(f.name)}</a>`).join('<br>')}${safeUrl(d.url)?`<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">otvoriť ↗</a>`:''}</td>
  <td class="row">${d.status==='na_schvalenie'&&can.mgmt()?`<button class="btn s g" data-a="drawOk" data-id="${d.id}">Schváliť</button><button class="btn s r" data-a="drawNo" data-id="${d.id}">Vrátiť</button>`:''}${d.status==='rozpracovane'&&can.proj()?`<button class="btn s" data-a="drawSend" data-id="${d.id}">Poslať na schválenie</button>`:''}${can.proj()?`<a href="#" data-a="drawEdit" data-id="${d.id}">upraviť</a>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Žiadne výkresy.</td></tr>'}</table></div></div>`;
 }
 VIEWS.vykresy=()=>{const f=VIEWS.df||'';let ds=L('drawings');if(f)ds=ds.filter(d=>d.status===f);
@@ -544,7 +544,7 @@ VIEWS.hodiny=()=>{
 /* ---------- Dokumenty ---------- */
 VIEWS.dokumenty=()=>{
  const ds=L('documents').sort((a,b)=>a.title.localeCompare(b.title));
- const h=DOCCAT.map(([k,l])=>{const c=ds.filter(d=>(d.category||'ine')===k);return c.length?`<div class="card"><h2>${esc(l)}</h2><div class="list">${c.map(d=>`<div class="row"><span>📄 ${safeUrl(d.url)?`<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener"><b>${esc(d.title)}</b> ↗</a>`:`<b>${esc(d.title)}</b>`}${d.desc?`<div class="small mut">${esc(d.desc)}</div>`:''}</span><span style="flex:1"></span>${d.forRoles&&d.forRoles!=='vsetci'?badge(ROLES[d.forRoles]||d.forRoles):''}${can.mgmt()?`<a href="#" data-a="docEdit" data-id="${d.id}">upraviť</a>`:''}</div>`).join('')}</div></div>`:''}).join('')||'<div class="card empty">Zatiaľ žiadne dokumenty. Pridaj odkazy na súbory z Google Disku, OneDrive alebo Dropboxu.</div>';
+ const h=DOCCAT.map(([k,l])=>{const c=ds.filter(d=>(d.category||'ine')===k);return c.length?`<div class="card"><h2>${esc(l)}</h2><div class="list">${c.map(d=>`<div class="row"><span>📄 ${safeUrl(d.url)?`<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener"><b>${esc(d.title)}</b> ↗</a>`:filesOf('doc',d.id)[0]?`<a href="#" data-a="fileOpen" data-id="${filesOf('doc',d.id)[0].id}"><b>${esc(d.title)}</b></a>`:`<b>${esc(d.title)}</b>`}${filesOf('doc',d.id).map(f=>` <a href="#" class="b" data-a="fileOpen" data-id="${f.id}">${ficon(f.mime)} ${esc(f.name)}</a>`).join('')}${d.desc?`<div class="small mut">${esc(d.desc)}</div>`:''}</span><span style="flex:1"></span>${d.forRoles&&d.forRoles!=='vsetci'?badge(ROLES[d.forRoles]||d.forRoles):''}${can.mgmt()?`<a href="#" data-a="docEdit" data-id="${d.id}">upraviť</a>`:''}</div>`).join('')}</div></div>`:''}).join('')||'<div class="card empty">Zatiaľ žiadne dokumenty. Pridaj odkazy na súbory z Google Disku, OneDrive alebo Dropboxu.</div>';
  return {t:'Dokumenty a smernice',h,a:can.mgmt()?`<button class="btn p" data-a="docNew">+ Dokument</button>`:''};
 };
 
@@ -727,18 +727,21 @@ function taskForm(t){const isNew=!t.id;
 }
 function projForm(p){
  form(p?'Upraviť projekt':'Nový projekt',[{k:'name',l:'Názov',req:1},{k:'code',l:'Kód zákazky',half:1,ph:'2026-014'},{k:'phase',l:'Fáza',t:'select',o:PHASES,d:'dopyt',half:1},{k:'client',l:'Klient',half:1},{k:'lead',l:'Vedúci projektu',t:'user',half:1},{k:'address',l:'Adresa stavby / montáže'},{k:'deadline',l:'Termín odovzdania',t:'date',half:1},{k:'budget',l:'Rozpočet €',t:'number',half:1},{k:'url',l:'Odkaz na zložku (Disk, OneDrive…)',t:'url'},{k:'desc',l:'Popis',t:'textarea'}],p,async o=>{
-  if(p)await DB.upd('projects',p.id,o);else{const id=await DB.add('projects',Object.assign(o,{at:Date.now(),createdBy:ME.id}));go('projekt/'+id)}},(p&&can.mgmt())?delBtn('projects',p.id):'');
+  if(p)await DB.upd('projects',p.id,o);else{const fl=pendFiles();const id=await DB.add('projects',Object.assign(o,{at:Date.now(),createdBy:ME.id}));if(fl.length)uploadFiles(fl,'project',id);go('projekt/'+(fl.length?id+'/subory':id))}},(p&&can.mgmt())?delBtn('projects',p.id):'');
+ if(!p)addPendFiles('Súbory k projektu (nepovinné) – neskôr v záložke Súbory');
  if(p)bindDel('projects',p.id,()=>go('projekty'));
 }
 function drawForm(d){const isNew=!d.id;
- form(isNew?'Nový výkres / revízia':'Výkres',[{k:'name',l:'Názov výkresu',req:1,ph:'Pôdorys 1.NP'},{k:'rev',l:'Revízia',half:1},{k:'status',l:'Stav',t:'select',o:Object.entries(DSTAT).filter(([k])=>can.mgmt()||k!=='schvalene').map(([k,v])=>[k,v[0]]),half:1},{k:'projectId',l:'Projekt',t:'project',req:1,empty:'— vyber —'},{k:'url',l:'Odkaz na súbor (PDF/DWG na Disku…)',t:'url'},{k:'note',l:'Poznámka / zmeny v revízii',t:'textarea'}],d,async o=>{
-  if(isNew)await DB.add('drawings',Object.assign(o,{author:ME.id,at:Date.now()}));else await DB.upd('drawings',d.id,o)},isNew?'':delBtn('drawings',d.id));
+ form(isNew?'Nový výkres / revízia':'Výkres',[{k:'name',l:'Názov výkresu',req:1,ph:'Pôdorys 1.NP'},{k:'rev',l:'Revízia',half:1},{k:'status',l:'Stav',t:'select',o:Object.entries(DSTAT).filter(([k])=>can.mgmt()||k!=='schvalene').map(([k,v])=>[k,v[0]]),half:1},{k:'projectId',l:'Projekt',t:'project',req:1,empty:'— vyber —'},{k:'url',l:'Odkaz na súbor (nepovinné, ak nahráš súbor)',t:'url'},{k:'note',l:'Poznámka / zmeny v revízii',t:'textarea'}],d,async o=>{
+  const fl=pendFiles();if(isNew){const nid=await DB.add('drawings',Object.assign(o,{author:ME.id,at:Date.now()}));if(fl.length)uploadFiles(fl,'drawing',nid,'vykres')}else{await DB.upd('drawings',d.id,o);if(fl.length)uploadFiles(fl,'drawing',d.id,'vykres')}},isNew?'':delBtn('drawings',d.id));
+ addPendFiles(isNew?'Súbor výkresu (PDF, DWG, DXF, obrázok – max. 10 MB)':'Pridať súbor k výkresu');if(!isNew)addFBoxToModal('drawing',d.id,'Súbory výkresu');
  if(!isNew)bindDel('drawings',d.id);
 }
 function woForm(w){const isNew=!w.id;
  if(!can.shop()&&!isNew){modal(`<h3>${esc(w.title)}</h3><p>${badge(lbl(WSTAT,w.status),WSB[w.status])} · termín ${fdate(w.due)} · ${esc(w.qty)} ks</p><p style="white-space:pre-wrap">${esc(w.materials||'')}</p><p style="white-space:pre-wrap">${esc(w.desc||'')}</p><button class="btn" data-a="close">Zavrieť</button>`);return}
  form(isNew?'Nová výrobná zákazka':'Výrobná zákazka',[{k:'code',l:'Číslo',half:1,ph:'V-101'},{k:'qty',l:'Počet kusov',t:'number',half:1},{k:'title',l:'Čo vyrobiť',req:1},{k:'projectId',l:'Projekt',t:'project'},{k:'assignee',l:'Zodpovedá',t:'user',half:1},{k:'due',l:'Termín',t:'date',half:1},{k:'status',l:'Stav',t:'select',o:WSTAT,half:1},{k:'url',l:'Výkres / podklady (odkaz)',t:'url',half:1},{k:'materials',l:'Materiál',t:'textarea'},{k:'desc',l:'Pokyny pre dielňu',t:'textarea'}],w,async o=>{
-  if(isNew)await DB.add('workorders',Object.assign(o,{at:Date.now(),createdBy:ME.id}));else await DB.upd('workorders',w.id,o)},isNew?'':delBtn('workorders',w.id));
+  if(isNew){const fl=pendFiles();const nid=await DB.add('workorders',Object.assign(o,{at:Date.now(),createdBy:ME.id}));if(fl.length)uploadFiles(fl,'workorder',nid,'vykres')}else await DB.upd('workorders',w.id,o)},isNew?'':delBtn('workorders',w.id));
+ if(isNew)addPendFiles('Výkres, CNC podklady, fotky (nepovinné)');
  if(!isNew)bindDel('workorders',w.id);
 }
 function invForm(i){form(i?'Upraviť položku':'Nová položka skladu',[{k:'name',l:'Názov',req:1},{k:'sku',l:'Kód',half:1},{k:'unit',l:'Jednotka',half:1,d:'ks'},{k:'qty',l:'Aktuálny stav',t:'number',half:1,d:0},{k:'min',l:'Minimum (upozorniť)',t:'number',half:1},{k:'price',l:'Nákupná cena €/j.',t:'number',half:1},{k:'location',l:'Umiestnenie',half:1,ph:'Regál A3'},{k:'supplier',l:'Dodávateľ'}],i,async o=>{o.qty=o.qty||0;if(i)await DB.upd('inventory',i.id,o);else await DB.add('inventory',o)},i?delBtn('inventory',i.id):'');if(i)bindDel('inventory',i.id)}
@@ -750,7 +753,10 @@ function logForm(t){const isNew=!t.id;
   if(isNew)await DB.add('timelogs',Object.assign(o,{uid:ME.id,name:ME.name,at:Date.now()}));else await DB.upd('timelogs',t.id,o)},isNew?'':delBtn('timelogs',t.id));
  if(!isNew)bindDel('timelogs',t.id);
 }
-function docForm(d){form(d?'Upraviť dokument':'Nový dokument',[{k:'title',l:'Názov',req:1},{k:'category',l:'Kategória',t:'select',o:DOCCAT,half:1},{k:'forRoles',l:'Pre koho',t:'select',o:[['vsetci','Všetci'],...Object.entries(ROLES)],half:1},{k:'url',l:'Odkaz na súbor',t:'url',req:1},{k:'desc',l:'Popis',t:'textarea'}],d,async o=>{if(d)await DB.upd('documents',d.id,o);else await DB.add('documents',Object.assign(o,{at:Date.now()}))},d?delBtn('documents',d.id):'');if(d)bindDel('documents',d.id)}
+function docForm(d){form(d?'Upraviť dokument':'Nový dokument',[{k:'title',l:'Názov',req:1},{k:'category',l:'Kategória',t:'select',o:DOCCAT,half:1},{k:'forRoles',l:'Pre koho',t:'select',o:[['vsetci','Všetci'],...Object.entries(ROLES)],half:1},{k:'url',l:'Odkaz (nepovinné, ak nahráš súbor)',t:'url'},{k:'desc',l:'Popis',t:'textarea'}],d,async o=>{
+  const fl=pendFiles();if(!o.url&&!fl.length&&!(d&&filesOf('doc',d.id).length)){toast('Nahraj súbor alebo vlož odkaz');throw 0}
+  if(d){await DB.upd('documents',d.id,o);if(fl.length)uploadFiles(fl,'doc',d.id,DOCFC[o.category])}else{const id=await DB.add('documents',Object.assign(o,{at:Date.now()}));if(fl.length)uploadFiles(fl,'doc',id,DOCFC[o.category])}},d?delBtn('documents',d.id):'');
+ if(d)bindDel('documents',d.id);addPendFiles(d?'Pridať ďalší súbor':'Súbor (PDF, Word, Excel, fotka – max. 10 MB)');if(d)addFBoxToModal('doc',d.id,'Nahrané súbory')}
 function conForm(c){form(c?'Upraviť kontakt':'Nový kontakt',[{k:'name',l:'Meno',req:1},{k:'companyId',l:'Firma (z CRM / dodávateľov)',t:'select',o:compOpts(),empty:'— bez firmy —'},{k:'company',l:'Firma (ak nie je v zozname)',half:1},{k:'type',l:'Typ',t:'select',o:CTYPE,half:1},{k:'phone',l:'Telefón',t:'tel',half:1},{k:'email',l:'E-mail',t:'email',half:1},{k:'note',l:'Poznámka',t:'textarea'}],c,async o=>{if(c)await DB.upd('contacts',c.id,o);else await DB.add('contacts',o)},c?delBtn('contacts',c.id):'');if(c)bindDel('contacts',c.id)}
 
 /* ================= Obchod (CRM), dodávatelia, agenda, ciele, faktúry, kalendár ================= */
@@ -962,9 +968,9 @@ function goalForm(g){const isNew=!g.id;
 }
 function invoForm(i){const isNew=!i.id;
  const kinds=i.dir==='prijata'?['dodavatel','oboje','partner']:['zakaznik','oboje','partner'];
- form(isNew?(i.dir==='prijata'?'Prijatá faktúra':'Vydaná faktúra'):'Faktúra',[{k:'dir',l:'Typ',t:'select',o:[['vydana','Vydaná (odberateľovi)'],['prijata','Prijatá (od dodávateľa)']],half:1},{k:'number',l:'Číslo faktúry',req:1,half:1},compSelectField('companyId',i.dir==='prijata'?'Dodávateľ':'Odberateľ',null,{req:1}),{k:'projectId',l:'Projekt',t:'project'},{k:'amount',l:'Suma € s DPH',t:'number',req:1,half:1},{k:'issued',l:'Vystavená',t:'date',req:1,half:1},{k:'due',l:'Splatná',t:'date',req:1,half:1},{k:'paid',l:'Uhradená dňa',t:'date',half:1},{k:'url',l:'PDF faktúry (odkaz)',t:'url'},{k:'note',l:'Poznámka',t:'textarea'}],i,async o=>{
-  if(isNew){const nid=await DB.add('invoices',Object.assign(o,{at:Date.now()}));if(i._after)await i._after(nid)}else await DB.upd('invoices',i.id,o)},isNew?'':delBtn('invoices',i.id));
- if(!isNew)bindDel('invoices',i.id);
+ form(isNew?(i.dir==='prijata'?'Prijatá faktúra':'Vydaná faktúra'):'Faktúra',[{k:'dir',l:'Typ',t:'select',o:[['vydana','Vydaná (odberateľovi)'],['prijata','Prijatá (od dodávateľa)']],half:1},{k:'number',l:'Číslo faktúry',req:1,half:1},compSelectField('companyId',i.dir==='prijata'?'Dodávateľ':'Odberateľ',null,{req:1}),{k:'projectId',l:'Projekt',t:'project'},{k:'amount',l:'Suma € s DPH',t:'number',req:1,half:1},{k:'issued',l:'Vystavená',t:'date',req:1,half:1},{k:'due',l:'Splatná',t:'date',req:1,half:1},{k:'paid',l:'Uhradená dňa',t:'date',half:1},{k:'url',l:'PDF faktúry – odkaz (nepovinné)',t:'url'},{k:'note',l:'Poznámka',t:'textarea'}],i,async o=>{
+  if(isNew){const fl=pendFiles();const nid=await DB.add('invoices',Object.assign(o,{at:Date.now()}));if(fl.length)uploadFiles(fl,'invoice',nid,'faktura');if(i._after)await i._after(nid)}else await DB.upd('invoices',i.id,o)},isNew?'':delBtn('invoices',i.id));
+ if(!isNew)bindDel('invoices',i.id);else addPendFiles('PDF faktúry (nepovinné)');
  if(isNew){const c=G('companies',i.companyId);const iss=$('#f_issued'),due=$('#f_due');const upd=()=>{const cc=G('companies',$('#f_companyId').value);if(iss.value&&!due.dataset.t){due.value=dstr(new Date(iss.value+'T00:00').getTime()+(Number(cc&&cc.payDays)||14)*864e5+3600e3)}};$('#f_companyId').addEventListener('change',upd);iss.addEventListener('change',upd);due.addEventListener('input',()=>due.dataset.t=1);if(!iss.value){iss.value=today();upd()}}
 }
 Object.assign(ACT,{
@@ -1272,15 +1278,15 @@ const KSUP=[{"n":"KNN","web":"knn.sk","note":"Dosky Egger, HDF a škárovky 18 /
 /* ================= Súbory, vozidlá, náradie, konfigurátor ================= */
 const FMAX=10*1024*1024,FCH=700000;
 const FILECAT=[['foto','Fotka'],['vykres','Výkres'],['list','Technický list'],['zmluva','Zmluva'],['faktura','Faktúra / doklad'],['ponuka','Ponuka'],['protokol','Protokol, revízia'],['navod','Návod'],['ine','Iné']];
-const REFK={project:['📁','Projekt'],doc:['📄','Dokumenty'],inventory:['📦','Sklad'],workorder:['🔧','Výroba'],machine:['🛠️','Stroj'],vehicle:['🚗','Vozidlo'],tool:['🧰','Náradie'],invoice:['💶','Faktúra'],mail:['✉️','E-mail']};
+const REFK={drawing:['📐','Výkres'],project:['📁','Projekt'],doc:['📄','Dokumenty'],inventory:['📦','Sklad'],workorder:['🔧','Výroba'],machine:['🛠️','Stroj'],vehicle:['🚗','Vozidlo'],tool:['🧰','Náradie'],invoice:['💶','Faktúra'],mail:['✉️','E-mail']};
 const PRIVK=['invoice','mail'];
 const FPARTS={};   // ukážkový režim: obsah súborov len v pamäti
 const fsize=b=>b>1048576?num(b/1048576,1)+' MB':Math.max(1,Math.round(b/1024))+' kB';
 const ficon=m=>/^image\//.test(m)?'🖼️':/pdf/.test(m)?'📕':/sheet|excel|csv/.test(m)?'📊':/word|document|text/.test(m)?'📝':/zip|compressed/.test(m)?'🗜️':/dxf|dwg|cad/.test(m)?'📐':'📎';
 const readDataUrl=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(f)});
 function canUpload(kind){return kind==='project'||kind==='workorder'?ME.role!=='zamestnanec'||true:kind==='inventory'||kind==='tool'||kind==='machine'?can.shop():kind==='doc'||kind==='vehicle'||kind==='invoice'||kind==='mail'?can.mgmt():false}
-function refLink(f){const k=REFK[f.kind]||['📎',f.kind];const href=f.kind==='project'?'#/projekt/'+f.rid+'/subory':f.kind==='doc'?'#/dokumenty/subory':f.kind==='inventory'?'#/dielna/sklad':f.kind==='workorder'?'#/dielna':f.kind==='machine'?'#/dielna/stroje':f.kind==='vehicle'?'#/vozidla':f.kind==='tool'?'#/naradie':f.kind==='invoice'?'#/faktury':f.kind==='mail'?'#/posta':'#/';
- const nm=f.kind==='project'?pname(f.rid):f.kind==='inventory'?(G('inventory',f.rid)||{}).name:f.kind==='workorder'?(G('workorders',f.rid)||{}).title:f.kind==='vehicle'?(G('vehicles',f.rid)||{}).name:f.kind==='tool'?(G('tools',f.rid)||{}).name:f.kind==='machine'?(G('machines',f.rid)||{}).name:f.kind==='invoice'?(G('invoices',f.rid)||{}).number:f.kind==='mail'?(G('mail',f.rid)||{}).subject:'';
+function refLink(f){const k=REFK[f.kind]||['📎',f.kind];const href=f.kind==='drawing'?'#/vykresy':f.kind==='project'?'#/projekt/'+f.rid+'/subory':f.kind==='doc'?'#/dokumenty/subory':f.kind==='inventory'?'#/dielna/sklad':f.kind==='workorder'?'#/dielna':f.kind==='machine'?'#/dielna/stroje':f.kind==='vehicle'?'#/vozidla':f.kind==='tool'?'#/naradie':f.kind==='invoice'?'#/faktury':f.kind==='mail'?'#/posta':'#/';
+ const nm=f.kind==='drawing'?(G('drawings',f.rid)||{}).name:f.kind==='project'?pname(f.rid):f.kind==='inventory'?(G('inventory',f.rid)||{}).name:f.kind==='workorder'?(G('workorders',f.rid)||{}).title:f.kind==='vehicle'?(G('vehicles',f.rid)||{}).name:f.kind==='tool'?(G('tools',f.rid)||{}).name:f.kind==='machine'?(G('machines',f.rid)||{}).name:f.kind==='invoice'?(G('invoices',f.rid)||{}).number:f.kind==='mail'?(G('mail',f.rid)||{}).subject:'';
  return `<a href="${href}">${k[0]} ${esc(k[1])}${nm?': '+esc(nm):''}</a>`}
 async function uploadFiles(files,kind,rid,cat){
  if(!files.length)return;let n=0;
@@ -1522,6 +1528,10 @@ const _konV=VIEWS.kontakty;VIEWS.kontakty=()=>{const r=_konV();if((ROUTE[1]||'ex
 const _konfV=VIEWS.konfigurator;VIEWS.konfigurator=()=>{const r=_konfV();if(ROUTE[1]==='prevziat'){const have=konfSup().filter(s=>L('companies').some(c=>norm(c.name)===norm(s.n))).length;
  r.h+=`<div class="card"><h2>🚚 Dodávatelia z konfigurátora</h2><p class="small">Konfigurátor pozná ${konfSup().length} dodávateľov (${konfSup().map(s=>esc(s.n)).join(', ')}). ${have?have+' z nich už v portáli je.':''} Uložia sa do <b>Dodávatelia a nákup</b> aj do <b>Kontaktov</b> s webom, e-mailom, telefónom a poznámkou, čo dodávajú.</p>${can.crm()||can.shop()?`<button class="btn p" data-a="konfSup">Uložiť dodávateľov do portálu</button>`:''}</div>`}return r};
 
+/* súbor priamo vo formulári */
+const DOCFC={smernice:'ine',bozp:'protokol',zmluvy:'zmluva',sablony:'ine',technicke:'list',ine:'ine'};
+function addPendFiles(label){const m=$('#mform');if(!m)return;const rows=m.querySelectorAll(':scope > .row');const last=rows[rows.length-1];last.insertAdjacentHTML('beforebegin',`<label>${esc(label)}<input type="file" id="f_pfiles" multiple><span class="small mut" id="f_pfn"></span></label>`)}
+const pendFiles=()=>{const e=$('#f_pfiles');return e?[...e.files]:[]};
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
