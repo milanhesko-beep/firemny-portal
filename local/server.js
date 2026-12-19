@@ -18,7 +18,7 @@ const CFG_FILE = path.join(DATA_DIR, 'nastavenia.json');
 const BK_DIR = path.join(DATA_DIR, 'Zalohy');
 const ASSET_DIR = process.env.FP_ASSETS || path.join(__dirname, '..');
 
-const COLS = ['users', 'invites', 'announcements', 'attendance', 'requests', 'projects', 'drawings', 'tasks', 'workorders', 'inventory', 'stockmoves', 'machines', 'timelogs', 'documents', 'contacts', 'rates', 'meta', 'companies', 'deals', 'activities', 'orders', 'agenda', 'goals', 'invoices'];
+const COLS = ['users', 'invites', 'announcements', 'attendance', 'requests', 'projects', 'drawings', 'tasks', 'workorders', 'inventory', 'stockmoves', 'machines', 'timelogs', 'documents', 'contacts', 'rates', 'meta', 'companies', 'deals', 'activities', 'orders', 'agenda', 'goals', 'invoices', 'diary'];
 const ROLES = ['majitel', 'manazer', 'architekt', 'dielna', 'zamestnanec'];
 
 /* ================= Úložisko ================= */
@@ -139,7 +139,7 @@ function ctx(uid) {
     ordersR: has(['majitel', 'manazer', 'architekt', 'dielna']),
   };
 }
-const PUBLIC_READ = ['users', 'announcements', 'documents', 'contacts', 'projects', 'drawings', 'tasks', 'workorders', 'inventory', 'stockmoves', 'machines', 'companies', 'agenda', 'goals'];
+const PUBLIC_READ = ['users', 'announcements', 'documents', 'contacts', 'projects', 'drawings', 'tasks', 'workorders', 'inventory', 'stockmoves', 'machines', 'companies', 'agenda', 'goals', 'diary'];
 function canRead(x, c, id, d) {
   if (!x.active) return false;
   if (PUBLIC_READ.includes(c)) return true;
@@ -190,6 +190,9 @@ function canWrite(x, c, id, o, n) {
     case 'goals':
       if (create || del) return x.mgmt;
       return x.mgmt || (o.owner === x.uid && n.owner === x.uid);
+    case 'diary':
+      if (create) return willMine && (!Array.isArray(n.photos) || n.photos.length <= 3);
+      return x.mgmt || mine;
     case 'invoices': return x.mgmt;
     case 'rates': return x.owner;
   }
