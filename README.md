@@ -32,3 +32,12 @@ Projekt `firemny-portal`, databáza Firestore v EÚ (eur3), prihlásenie e-mail/
 
 ## Nasadenie zmien
 Pri každej zmene zvýš `SHELL` v `sw.js`. Po zmene `firestore.rules` ich vlož do Firebase konzoly (Firestore → Rules → Publish).
+
+## Verzia s dátami na vlastnom PC (na predaj)
+Priečinok `local/`: program, ktorý beží na jednom počítači vo firme, ukladá dáta iba tam a sám ich zálohuje.
+Kolegovia sa pripájajú prehliadačom vo firemnej sieti. Používa ten istý `index.html` (režim `LOCAL`), online verzia sa nemení.
+
+- Spustenie počas vývoja: `node local/server.js` (bez knižníc). Premenné: `FP_DATA` priečinok dát, `FP_PORT` port, `FP_NO_BROWSER=1`.
+- Program pre Windows: `node local/build.js` → `dist/FiremnyPortal.exe` (Node.js SEA, súbory portálu sú vložené dnu).
+- Návod pre kupujúceho: `local/NAVOD.txt`.
+- Oprávnenia sú v `local/server.js` (`canRead`, `canWrite`) a zodpovedajú `firestore.rules`. **Pri novej kolekcii v portáli ju pridaj do `COLS` a pravidiel aj tam**, inak ju lokálna verzia zamietne.
