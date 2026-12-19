@@ -175,6 +175,46 @@ service cloud.firestore {
     match /meta/agent    { allow read: if mgmt(); }
     match /meta/agentcfg { allow read, write: if mgmt(); }
 
+    // ---- Súbory (obsah je rozdelený na časti v fileparts, max. 10 MB) ----
+    function fileDoc(fid) { return get(/databases/$(database)/documents/files/$(fid)).data; }
+    match /files/{id} {
+      allow read: if active() && (resource.data.priv == false || mgmt());
+      allow create: if active() && willBeMine() && request.resource.data.ready == false
+        && request.resource.data.priv == (request.resource.data.kind in ['invoice', 'mail'])
+        && (request.resource.data.priv == false || mgmt())
+        && request.resource.data.size <= 10485760 && request.resource.data.parts <= 16;
+      allow update: if mgmt() || (active() && mine()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ready', 'cat', 'name']));
+      allow delete: if mgmt() || (active() && mine());
+    }
+    match /fileparts/{id} {
+      allow read: if active() && (resource.data.priv == false || mgmt());
+      allow create: if active() && request.resource.data.uid == request.auth.uid
+        && fileDoc(request.resource.data.fid).uid == request.auth.uid
+        && fileDoc(request.resource.data.fid).ready == false
+        && request.resource.data.priv == fileDoc(request.resource.data.fid).priv
+        && request.resource.data.data.size() <= 750000;
+      allow update: if mgmt() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['priv']);
+      allow delete: if mgmt() || (active() && resource.data.uid == request.auth.uid);
+    }
+
+    // ---- Vozidlá, náradie a požičovňa ----
+    match /vehicles/{id} {
+      allow read: if active();
+      allow create, delete: if mgmt();
+      allow update: if mgmt() || (active() && resource.data.driver == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['km', 'kmAt']));
+    }
+    match /tools/{id} { allow read: if active(); allow write: if shop(); }
+    match /loans/{id} {
+      allow read: if active();
+      allow create: if active() && request.resource.data.by == request.auth.uid && request.resource.data.returned == ''
+        && (shop() || (request.resource.data.uid == request.auth.uid && request.resource.data.kind == 'interne'));
+      allow update: if shop() || (active() && mine()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['returned', 'retNote']));
+      allow delete: if mgmt();
+    }
+
     // ---- Iba majiteľ: hodinové sadzby ----
     match /rates/{uid} { allow read, write: if owner(); }
   }

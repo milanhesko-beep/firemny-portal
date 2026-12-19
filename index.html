@@ -112,6 +112,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
  .hm{display:none}
 }
 @media print{#side,#top,.demo,.np{display:none!important}#view{padding:0}.card{border:0}}
+.frow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.frow:last-child{border:0}.fth{width:52px;height:52px;object-fit:cover;border-radius:6px;cursor:pointer;flex:none}.fic{width:52px;height:52px;display:grid;place-items:center;font-size:26px;background:var(--soft,#f3f5f8);border-radius:6px;cursor:pointer;flex:none}.fbox h2{font-size:15px}#konfWrap{padding:0 18px 18px}
 .mchk{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px;border:1px solid var(--line);border-radius:8px;max-height:180px;overflow:auto;font-weight:400}.mchk span{display:flex;align-items:center;gap:4px;font-size:13px;min-width:170px}.mchk input{width:auto!important}
 </style>
 </head>
@@ -168,7 +169,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';cl
 let ME=null;           // {id,name,email,role,...}
 let ROUTE=['nastenka'];
 const D={};            // cache: kolekcia -> {id:obj}
-const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox'];
+const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox','files','vehicles','tools','loans'];
 COLS.forEach(c=>D[c]={});
 const L=c=>Object.entries(D[c]||{}).map(([id,v])=>Object.assign({id},v));
 const G=(c,id)=>id&&D[c][id]?Object.assign({id},D[c][id]):null;
@@ -224,6 +225,7 @@ function subscribeAll(){
  }
  if(can.owner())q.rates=fs.collection('rates');
  q.diary=fs.collection('diary').orderBy('at','desc').limit(300);
+ q.files=can.mgmt()?fs.collection('files'):fs.collection('files').where('priv','==',false);q.vehicles=fs.collection('vehicles');q.tools=fs.collection('tools');q.loans=fs.collection('loans');
  q.companies=fs.collection('companies');q.agenda=fs.collection('agenda');q.goals=fs.collection('goals');
  if(can.crm()){q.deals=fs.collection('deals');q.activities=fs.collection('activities');}
  if(can.orders())q.orders=fs.collection('orders');
@@ -470,14 +472,14 @@ VIEWS.projekty=()=>{
 VIEWS.projekt=()=>{
  const p=G('projects',ROUTE[1]);if(!p)return {t:'Projekt',h:'<div class="card">Projekt sa nenašiel. <a href="#/projekty">Späť</a></div>'};
  const tab=ROUTE[2]||'prehlad',base='#/projekt/'+p.id+'/';
- const T=[['prehlad','Prehľad'],['vykresy','Výkresy'],['ulohy','Úlohy'],['dennik','Denník'],['zakazky','Výroba'],['hodiny','Hodiny'],...(can.mgmt()?[['naklady','Náklady']]:[])];
+ const T=[['prehlad','Prehľad'],['vykresy','Výkresy'],['ulohy','Úlohy'],['dennik','Denník'],['zakazky','Výroba'],['hodiny','Hodiny'],['subory','Súbory'+(L('files').filter(f=>f.kind==='project'&&f.rid===p.id).length?' ('+L('files').filter(f=>f.kind==='project'&&f.rid===p.id).length+')':'')],...(can.mgmt()?[['naklady','Náklady']]:[])];
  let h=`<div class="row" style="margin-bottom:8px"><a href="#/projekty">← Projekty</a></div><div class="tabs">${T.map(([k,l])=>`<a class="${tab===k?'on':''}" href="${base+k}">${l}</a>`).join('')}</div>`;
  if(tab==='prehlad'){
   h+=`<div class="grid"><div class="card"><h2>${esc(p.name)}<span class="sp"></span>${badge(lbl(PHASES,p.phase),PHB[p.phase])}</h2>
   <table><tr><td class="mut">Kód</td><td>${esc(p.code||'')}</td></tr><tr><td class="mut">Klient</td><td>${esc(p.client||'')}</td></tr><tr><td class="mut">Adresa</td><td>${esc(p.address||'')}</td></tr><tr><td class="mut">Vedúci</td><td>${esc(uname(p.lead))}</td></tr><tr><td class="mut">Termín</td><td>${fdate(p.deadline)}</td></tr>${can.mgmt()?`<tr><td class="mut">Rozpočet</td><td>${p.budget?eur(p.budget):''}</td></tr>`:''}<tr><td class="mut">Zložka</td><td>${safeUrl(p.url)?`<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">otvoriť ↗</a>`:''}</td></tr></table>
   ${p.desc?`<p style="white-space:pre-wrap">${esc(p.desc)}</p>`:''}</div>
   <div class="card"><h2>Priebeh</h2>${PHASES.map(([k,l],i)=>{const ci=PHASES.findIndex(x=>x[0]===p.phase);return `<div class="row" style="padding:4px 0"><span class="b ${i<ci?'ok':i===ci?'info':''}">${i<ci?'✓':i+1}</span> ${i===ci?'<b>'+l+'</b>':l}${can.proj()&&i!==ci?` <a href="#" class="small" data-a="projPhase" data-id="${p.id}" data-ph="${k}">nastaviť</a>`:''}</div>`}).join('')}</div></div>`;
- }else if(tab==='vykresy'){h+=drawTable(L('drawings').filter(d=>d.projectId===p.id),p.id)}
+ }else if(tab==='subory'){h+=`<div class="card">${filesBox('project',p.id,'Súbory projektu – výkresy, fotky, zmluvy')}</div>`}else if(tab==='vykresy'){h+=drawTable(L('drawings').filter(d=>d.projectId===p.id),p.id)}
  else if(tab==='dennik'){h+=diaryHtml(p.id)}
  else if(tab==='ulohy'){h+=`<div class="row" style="margin-bottom:10px"><button class="btn p" data-a="taskNew" data-p="${p.id}">+ Úloha k projektu</button></div>`+kanban(L('tasks').filter(t=>t.projectId===p.id))}
  else if(tab==='zakazky'){h+=woTable(L('workorders').filter(w=>w.projectId===p.id),p.id)}
@@ -507,14 +509,14 @@ function woTable(ws,pid){
 }
 VIEWS.dielna=()=>{
  const tab=ROUTE[1]||'zakazky';
- let h=`<div class="tabs"><a class="${tab==='zakazky'?'on':''}" href="#/dielna/zakazky">Výrobné zákazky</a><a class="${tab==='sklad'?'on':''}" href="#/dielna/sklad">Sklad materiálu</a><a class="${tab==='pohyby'?'on':''}" href="#/dielna/pohyby">Pohyby skladu</a><a class="${tab==='stroje'?'on':''}" href="#/dielna/stroje">Stroje a náradie</a></div>`;
+ let h=`<div class="tabs"><a class="${tab==='zakazky'?'on':''}" href="#/dielna/zakazky">Výrobné zákazky</a><a class="${tab==='sklad'?'on':''}" href="#/dielna/sklad">Sklad materiálu</a><a class="${tab==='pohyby'?'on':''}" href="#/dielna/pohyby">Pohyby skladu</a><a class="${tab==='stroje'?'on':''}" href="#/dielna/stroje">Stroje</a><a href="#/naradie">Náradie a požičovňa →</a></div>`;
  if(tab==='zakazky'){const f=VIEWS.wf||'aktivne';let ws=L('workorders');if(f==='aktivne')ws=ws.filter(w=>!['hotove','odovzdane'].includes(w.status));else if(f)ws=ws.filter(w=>w.status===f);
   h+=`<div class="row" style="margin-bottom:10px"><select class="inp s" data-ch="wf">${opts([['aktivne','Rozpracované'],['','Všetky'],...WSTAT],f)}</select></div>`+woTable(ws,null)}
  else if(tab==='sklad'){const q=(VIEWS.sq||'').toLowerCase();const items=L('inventory').filter(i=>!q||(i.name+' '+(i.sku||'')+' '+(i.location||'')).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const val=L('inventory').reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.price)||0),0);
-  h+=`<div class="row" style="margin-bottom:10px">${can.shop()?`<button class="btn p" data-a="invNew">+ Položka</button>`:''}<input class="inp s" placeholder="Hľadať…" value="${esc(VIEWS.sq||'')}" data-in="sq"><span style="flex:1"></span>${can.mgmt()?`<span class="mut">Hodnota skladu: <b>${eur(val)}</b></span>`:''}</div>
+  h+=`<div class="row" style="margin-bottom:10px">${can.shop()?`<button class="btn p" data-a="stockNew">+ Položka</button>`:''}<input class="inp s" placeholder="Hľadať…" value="${esc(VIEWS.sq||'')}" data-in="sq"><span style="flex:1"></span>${can.mgmt()?`<span class="mut">Hodnota skladu: <b>${eur(val)}</b></span>`:''}</div>
   <div class="card"><div class="tw"><table><tr><th>Položka</th><th>Kód</th><th>Umiestnenie</th><th class="num">Stav</th><th class="num">Minimum</th>${can.mgmt()?'<th class="num">Cena/j.</th>':''}<th></th></tr>
-  ${items.map(i=>{const lo=i.min!=null&&i.min!==''&&Number(i.qty)<=Number(i.min);return `<tr><td><b>${esc(i.name)}</b></td><td>${esc(i.sku||'')}</td><td>${esc(i.location||'')}</td><td class="num"><b style="${lo?'color:var(--bad)':''}">${num(i.qty,2)}</b> ${esc(i.unit||'')}${lo?' '+badge('objednať','bad'):''}</td><td class="num">${i.min!=null?num(i.min,2):''}</td>${can.mgmt()?`<td class="num">${i.price?eur(i.price):''}</td>`:''}<td class="row">${can.shop()?`<button class="btn s" data-a="stockMove" data-id="${i.id}" data-d="-1">− Výdaj</button><button class="btn s" data-a="stockMove" data-id="${i.id}" data-d="1">+ Príjem</button><a href="#" data-a="invEdit" data-id="${i.id}">upraviť</a>`:''}${lo?`<a href="#" data-a="reqBuy" data-id="${i.id}">žiadosť o nákup</a>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Sklad je prázdny.</td></tr>'}</table></div></div>`}
+  ${items.map(i=>{const lo=i.min!=null&&i.min!==''&&Number(i.qty)<=Number(i.min);return `<tr><td class="cl" data-a="invView" data-id="${i.id}"><b>${esc(i.name)}</b>${i.maker||i.dims?`<div class="small mut">${esc([i.maker,i.dims].filter(Boolean).join(' · '))}</div>`:''}${L('files').some(f=>f.kind==='inventory'&&f.rid===i.id)?' <span class="small">📎</span>':''}</td><td>${esc(i.sku||'')}</td><td>${esc(i.location||'')}</td><td class="num"><b style="${lo?'color:var(--bad)':''}">${num(i.qty,2)}</b> ${esc(i.unit||'')}${lo?' '+badge('objednať','bad'):''}</td><td class="num">${i.min!=null?num(i.min,2):''}</td>${can.mgmt()?`<td class="num">${i.price?eur(i.price):''}</td>`:''}<td class="row">${can.shop()?`<button class="btn s" data-a="stockMove" data-id="${i.id}" data-d="-1">− Výdaj</button><button class="btn s" data-a="stockMove" data-id="${i.id}" data-d="1">+ Príjem</button><a href="#" data-a="invEdit" data-id="${i.id}">upraviť</a>`:''}${lo?`<a href="#" data-a="reqBuy" data-id="${i.id}">žiadosť o nákup</a>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Sklad je prázdny.</td></tr>'}</table></div></div>`}
  else if(tab==='pohyby'){const ms=L('stockmoves').sort((a,b)=>b.at-a.at).slice(0,300);
   h+=`<div class="card"><div class="tw"><table><tr><th>Kedy</th><th>Položka</th><th class="num">Množstvo</th><th>Projekt</th><th>Kto</th><th>Poznámka</th></tr>${ms.map(m=>{const i=G('inventory',m.itemId)||{};return `<tr><td>${fdt(m.at)}</td><td>${esc(i.name||'?')}</td><td class="num" style="color:${m.delta<0?'var(--bad)':'var(--ok)'}">${m.delta>0?'+':''}${num(m.delta,2)} ${esc(i.unit||'')}</td><td>${esc(pname(m.projectId))}</td><td>${esc(uname(m.uid))}</td><td>${esc(m.note||'')}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Žiadne pohyby za posledných 90 dní.</td></tr>'}</table></div></div>`}
  else{const ms=L('machines').sort((a,b)=>a.name.localeCompare(b.name));
@@ -645,7 +647,7 @@ const ACT={
  drawNo:d=>form('Vrátiť výkres na prepracovanie',[{k:'note',l:'Čo treba opraviť',t:'textarea',req:1}],G('drawings',d.id),o=>DB.upd('drawings',d.id,{status:'zamietnute',note:o.note,decidedBy:ME.id,decidedByName:ME.name,decidedAt:Date.now()})),
  // dielňa
  woNew:d=>woForm({projectId:d.p||'',status:'planovane',qty:1}),woEdit:d=>woForm(G('workorders',d.id)),
- invNew:()=>invForm(null),invEdit:d=>invForm(G('inventory',d.id)),
+ stockNew:()=>invForm(null),invEdit:d=>invForm(G('inventory',d.id)),
  stockMove:d=>{const i=G('inventory',d.id),out=d.d==='-1';form((out?'Výdaj zo skladu: ':'Príjem na sklad: ')+i.name,[{k:'q',l:'Množstvo ('+(i.unit||'ks')+')',t:'number',req:1},...(out?[{k:'projectId',l:'Na projekt',t:'project'}]:[]),{k:'note',l:'Poznámka'}],{},async o=>{const delta=(out?-1:1)*Math.abs(o.q);await DB.upd('inventory',i.id,{qty:Math.round(((Number(i.qty)||0)+delta)*1000)/1000});await DB.add('stockmoves',{itemId:i.id,delta,projectId:o.projectId||'',note:o.note,uid:ME.id,at:Date.now()})})},
  macNew:()=>macForm({status:'ok',intervalDays:180}),macEdit:d=>macForm(G('machines',d.id)),
  macSvc:d=>DB.upd('machines',d.id,{lastService:today(),status:'ok'}),
@@ -961,7 +963,7 @@ function goalForm(g){const isNew=!g.id;
 function invoForm(i){const isNew=!i.id;
  const kinds=i.dir==='prijata'?['dodavatel','oboje','partner']:['zakaznik','oboje','partner'];
  form(isNew?(i.dir==='prijata'?'Prijatá faktúra':'Vydaná faktúra'):'Faktúra',[{k:'dir',l:'Typ',t:'select',o:[['vydana','Vydaná (odberateľovi)'],['prijata','Prijatá (od dodávateľa)']],half:1},{k:'number',l:'Číslo faktúry',req:1,half:1},compSelectField('companyId',i.dir==='prijata'?'Dodávateľ':'Odberateľ',null,{req:1}),{k:'projectId',l:'Projekt',t:'project'},{k:'amount',l:'Suma € s DPH',t:'number',req:1,half:1},{k:'issued',l:'Vystavená',t:'date',req:1,half:1},{k:'due',l:'Splatná',t:'date',req:1,half:1},{k:'paid',l:'Uhradená dňa',t:'date',half:1},{k:'url',l:'PDF faktúry (odkaz)',t:'url'},{k:'note',l:'Poznámka',t:'textarea'}],i,async o=>{
-  if(isNew)await DB.add('invoices',Object.assign(o,{at:Date.now()}));else await DB.upd('invoices',i.id,o)},isNew?'':delBtn('invoices',i.id));
+  if(isNew){const nid=await DB.add('invoices',Object.assign(o,{at:Date.now()}));if(i._after)await i._after(nid)}else await DB.upd('invoices',i.id,o)},isNew?'':delBtn('invoices',i.id));
  if(!isNew)bindDel('invoices',i.id);
  if(isNew){const c=G('companies',i.companyId);const iss=$('#f_issued'),due=$('#f_due');const upd=()=>{const cc=G('companies',$('#f_companyId').value);if(iss.value&&!due.dataset.t){due.value=dstr(new Date(iss.value+'T00:00').getTime()+(Number(cc&&cc.payDays)||14)*864e5+3600e3)}};$('#f_companyId').addEventListener('change',upd);iss.addEventListener('change',upd);due.addEventListener('input',()=>due.dataset.t=1);if(!iss.value){iss.value=today();upd()}}
 }
@@ -1266,6 +1268,259 @@ searchIndex=function(){const r=_searchIndex().filter(x=>x.ico!=='📇');
  if(can.mkt()){L('campaigns').forEach(c=>r.push({ico:'📣',title:c.name,sub:'Kampaň · '+lbl(CHAN,c.channel),href:null,act:'campEdit',id:c.id}));L('mail').forEach(m=>r.push({ico:'✉️',title:m.subject||'(bez predmetu)',sub:[m.fromName,m.fromEmail,lbl(MCAT,m.category)].filter(Boolean).join(' · '),href:'#/posta'}))}
  return r};
 
+const KSUP=[{"n":"KNN","web":"knn.sk","note":"Dosky Egger, HDF a škárovky 18 / 25 / 27 / 40 mm – ceny bez DPH, verejné bez prihlásenia."},{"n":"Schachermayer","web":"webshop.schachermayer.com","mail":"info@schachermayer.sk","tel":"+421 2 4820 2700","note":"Kovanie – cenníkové ceny bez DPH, verejné bez prihlásenia."},{"n":"Démos trade","web":"demos-trade.eu","mail":"objednavkySK@demos-trade.com","tel":"+421 41 285 0030","note":"ABS hrany – ceny bez DPH z verejného e-shopu demos-trade.eu."},{"n":"Dobrota & spol","web":"dobrotaspol.eu","note":"Lakované MDF dvierka na mieru (Malachov, BB) – cena za m² bez DPH vrátane MDF."},{"n":"Sklenárstvo NONSTOP","web":"sklenarstvinonstop.cz","note":"Sklo do dverí rezané na mieru – cena v Kč bez DPH prepočítaná kurzom 24,3 Kč/€."},{"n":"ICLI","web":"","note":"Osmo olej – nakupujete u ICLI. Kým nezadáte vlastnú nákupnú cenu, počíta sa verejná cena efarby.sk (kód RJ0006)."},{"n":"Drevoma","web":"drevoma.sk","note":"Hranoly KVH (cena za bm podľa produktu „/ 1m“), OSB, kotvy a lazúra Osmo – ceny bez DPH, verejné bez prihlásenia."},{"n":"HORNBACH","web":"hornbach.sk","note":"Krytiny, oplechovanie, polykarbonát a betón – web uvádza ceny s DPH, v katalógu sú prepočítané ÷ 1,23."},{"n":"MESTKROV","web":"mestkrov.sk","mail":"mestkrov@mestkrov.sk","tel":"+421 905 709 709","note":"Pokrývač a klampiar (Horná Poruba) – plechová krytina, doplnky, odkvapový systém a pokrývačské práce podľa cenovej ponuky pre Wilmont zo 4. 2. 2025. Verejný cenník nemajú – ceny overiť novou ponukou."},{"n":"Kamenárstvo Klieštik","web":"kamenarstvo-kliestik.sk","mail":"info@kliestik.sk","tel":"+421 905 204 000","note":"Kamenné pracovné dosky (Čadca) – cena materiálu za m² z verejného online konfigurátora, s DPH ÷ 1,23, bežná cena bez akcií. Výrezy, hrany, spoje, doprava a montáž ukáže až ich cenová ponuka (vyžaduje kontakt) – doplňte z ponuky alebo z B2B cenníka."},{"n":"Blažič (Adler)","web":"blazic.eu","note":"Profesionálne laky Adler – verejné ceny s 22 % DPH (SI) ÷ 1,22."},{"n":"Nonstop stavebniny","web":"nonstopstavebniny.sk","note":"Plechová krytina Blachotrapez T18 Plus PLADUR a plastový odkvapový systém PROAQUA – ceny bez DPH z verejného e-shopu, bez prihlásenia. Alternatíva k MESTKROV."},{"n":"ADLER","web":"farby-na-drevo.sk","note":"Laky Adler – verejné ceny bez DPH z farby-na-drevo.sk (Adler predajca SK). Spotreba podľa technických listov Adler."}];
+/* ================= Súbory, vozidlá, náradie, konfigurátor ================= */
+const FMAX=10*1024*1024,FCH=700000;
+const FILECAT=[['foto','Fotka'],['vykres','Výkres'],['list','Technický list'],['zmluva','Zmluva'],['faktura','Faktúra / doklad'],['ponuka','Ponuka'],['protokol','Protokol, revízia'],['navod','Návod'],['ine','Iné']];
+const REFK={project:['📁','Projekt'],doc:['📄','Dokumenty'],inventory:['📦','Sklad'],workorder:['🔧','Výroba'],machine:['🛠️','Stroj'],vehicle:['🚗','Vozidlo'],tool:['🧰','Náradie'],invoice:['💶','Faktúra'],mail:['✉️','E-mail']};
+const PRIVK=['invoice','mail'];
+const FPARTS={};   // ukážkový režim: obsah súborov len v pamäti
+const fsize=b=>b>1048576?num(b/1048576,1)+' MB':Math.max(1,Math.round(b/1024))+' kB';
+const ficon=m=>/^image\//.test(m)?'🖼️':/pdf/.test(m)?'📕':/sheet|excel|csv/.test(m)?'📊':/word|document|text/.test(m)?'📝':/zip|compressed/.test(m)?'🗜️':/dxf|dwg|cad/.test(m)?'📐':'📎';
+const readDataUrl=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(f)});
+function canUpload(kind){return kind==='project'||kind==='workorder'?ME.role!=='zamestnanec'||true:kind==='inventory'||kind==='tool'||kind==='machine'?can.shop():kind==='doc'||kind==='vehicle'||kind==='invoice'||kind==='mail'?can.mgmt():false}
+function refLink(f){const k=REFK[f.kind]||['📎',f.kind];const href=f.kind==='project'?'#/projekt/'+f.rid+'/subory':f.kind==='doc'?'#/dokumenty/subory':f.kind==='inventory'?'#/dielna/sklad':f.kind==='workorder'?'#/dielna':f.kind==='machine'?'#/dielna/stroje':f.kind==='vehicle'?'#/vozidla':f.kind==='tool'?'#/naradie':f.kind==='invoice'?'#/faktury':f.kind==='mail'?'#/posta':'#/';
+ const nm=f.kind==='project'?pname(f.rid):f.kind==='inventory'?(G('inventory',f.rid)||{}).name:f.kind==='workorder'?(G('workorders',f.rid)||{}).title:f.kind==='vehicle'?(G('vehicles',f.rid)||{}).name:f.kind==='tool'?(G('tools',f.rid)||{}).name:f.kind==='machine'?(G('machines',f.rid)||{}).name:f.kind==='invoice'?(G('invoices',f.rid)||{}).number:f.kind==='mail'?(G('mail',f.rid)||{}).subject:'';
+ return `<a href="${href}">${k[0]} ${esc(k[1])}${nm?': '+esc(nm):''}</a>`}
+async function uploadFiles(files,kind,rid,cat){
+ if(!files.length)return;let n=0;
+ for(const file of files){
+  if(file.size>FMAX*1.6&&!/^image\//.test(file.type)){toast(file.name+': súbor je väčší ako 10 MB');continue}
+  try{toast('Nahrávam '+file.name+'…');
+   const img=/^image\/(jpeg|png|webp)$/.test(file.type);
+   const data=img?await compressImg(file,2000,.82):await readDataUrl(file);
+   const b64=data.slice(data.indexOf(',')+1),mime=img?'image/jpeg':(file.type||'application/octet-stream');
+   if(b64.length*.75>FMAX){toast(file.name+': súbor je väčší ako 10 MB');continue}
+   const parts=[];for(let i=0;i<b64.length;i+=FCH)parts.push(b64.slice(i,i+FCH));
+   const priv=PRIVK.includes(kind),id=uid();
+   const meta={name:img?file.name.replace(/\.(png|webp)$/i,'.jpg'):file.name,mime,size:Math.round(b64.length*.75),parts:parts.length,kind,rid:rid||'',cat:cat||(img?'foto':'ine'),uid:ME.id,uname:ME.name,at:Date.now(),priv,ready:false};
+   if(img)meta.thumb=await compressImg(file,260,.6);
+   if(DEMO){FPARTS[id]=parts;meta.ready=true;D.files[id]=meta;saveLocal();render()}
+   else{await fs.collection('files').doc(id).set(meta);
+    for(let i=0;i<parts.length;i++)await fs.collection('fileparts').doc(id+'_'+i).set({fid:id,i,data:parts[i],uid:ME.id,priv});
+    await fs.collection('files').doc(id).update({ready:true})}
+   n++}catch(e){console.error(e);toast('Chyba pri nahrávaní '+file.name+': '+(e.code==='permission-denied'?'nemáš oprávnenie':e.message))}
+ }
+ if(n)toast('Nahrané: '+n);refreshFBoxes();
+}
+async function fileData(f){
+ let parts;
+ if(DEMO){parts=FPARTS[f.id];if(!parts)throw new Error('V ukážke sa obsah súborov neukladá natrvalo – nahraj súbor znova.')}
+ else{let q=fs.collection('fileparts').where('fid','==',f.id);if(!can.mgmt())q=q.where('priv','==',false);
+  const s=await q.get();parts=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i).map(p=>p.data);
+  if(parts.length<(f.parts||1))throw new Error('Súbor nie je celý nahraný.')}
+ const bin=atob(parts.join(''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ return new Blob([u],{type:f.mime||'application/octet-stream'});
+}
+let FURL=null;
+async function openFile(id){const f=G('files',id);if(!f)return;
+ modal(`<h3>${ficon(f.mime)} ${esc(f.name)}</h3><div id="fprev" class="mut">Načítavam…</div>`);
+ try{const b=await fileData(f);if(FURL)URL.revokeObjectURL(FURL);FURL=URL.createObjectURL(b);
+  const pv=/^image\//.test(f.mime)?`<img src="${FURL}" style="max-width:100%;max-height:65vh;border-radius:8px">`:/pdf/.test(f.mime)?`<iframe src="${FURL}" style="width:100%;height:65vh;border:1px solid var(--line);border-radius:8px"></iframe>`:`<p>Náhľad tohto typu súboru nie je možný, stiahni si ho.</p>`;
+  $('#fprev').outerHTML=`<div>${pv}</div><p class="small mut">${fsize(f.size)} · nahral ${esc(f.uname||'')} ${fdt(f.at)} · ${refLink(f)}</p><div class="row"><a class="btn p" href="${FURL}" download="${esc(f.name)}">⬇ Stiahnuť</a><a class="btn" href="${FURL}" target="_blank" rel="noopener">Otvoriť v novom okne</a>${can.mgmt()?`<button class="btn" data-a="fileMove" data-id="${f.id}">Presunúť / zaradiť</button>`:''}<button class="btn" data-a="close">Zavrieť</button></div>`;
+ }catch(e){const el=$('#fprev');if(el)el.textContent=e.message}
+}
+async function delFile(id){const f=G('files',id);if(!f)return;
+ if(DEMO){delete FPARTS[id];delete D.files[id];saveLocal();render();refreshFBoxes();return}
+ try{for(let i=0;i<(f.parts||1)+2;i++)await fs.collection('fileparts').doc(id+'_'+i).delete().catch(()=>{});
+  await fs.collection('files').doc(id).delete()}catch(e){fail(e)}refreshFBoxes()}
+async function moveFile(id,kind,rid,cat){const f=G('files',id);if(!f)return;const priv=PRIVK.includes(kind);
+ if(DEMO){Object.assign(D.files[id],{kind,rid,cat:cat||f.cat,priv});saveLocal();render();refreshFBoxes();return}
+ if(priv!==!!f.priv)for(let i=0;i<(f.parts||1);i++)await fs.collection('fileparts').doc(id+'_'+i).update({priv}).catch(fail);
+ await fs.collection('files').doc(id).update({kind,rid,cat:cat||f.cat,priv}).catch(fail);refreshFBoxes()}
+const filesOf=(kind,rid)=>L('files').filter(f=>f.kind===kind&&f.rid===rid&&(f.ready!==false||f.uid===ME.id)).sort((a,b)=>(b.at||0)-(a.at||0));
+function fileRow(f,showRef){const del=can.mgmt()||f.uid===ME.id;
+ return `<div class="frow">${f.thumb&&safeImg(f.thumb)?`<img class="fth" src="${safeImg(f.thumb)}" data-a="fileOpen" data-id="${f.id}">`:`<span class="fic" data-a="fileOpen" data-id="${f.id}">${ficon(f.mime)}</span>`}<div style="flex:1;min-width:0"><a href="#" data-a="fileOpen" data-id="${f.id}"><b>${esc(f.name)}</b></a>${f.ready===false?' '+badge('nahráva sa','warn'):''}<div class="small mut">${badge(lbl(FILECAT,f.cat))} ${fsize(f.size)} · ${esc(f.uname||'')} · ${fdate(dstr(f.at))}${showRef?' · '+refLink(f):''}</div></div>${del?`<a href="#" class="small" data-a="fileDel" data-id="${f.id}" title="Zmazať">🗑</a>`:''}</div>`}
+function filesBox(kind,rid,title){
+ const fl=filesOf(kind,rid),up=canUpload(kind);
+ return `<div class="fbox" data-k="${kind}" data-r="${esc(rid)}" data-t="${esc(title||'')}"><h2 style="margin-top:4px">📎 ${esc(title||'Súbory a fotky')} <span class="mut small">${fl.length||''}</span></h2>
+ ${up?`<div class="row" style="margin-bottom:8px"><label class="btn s" style="cursor:pointer">⬆ Nahrať súbory<input type="file" multiple style="display:none" data-ch="fup" data-k="${kind}" data-r="${esc(rid)}"></label><label class="btn s" style="cursor:pointer">📷 Odfotiť<input type="file" accept="image/*" capture="environment" style="display:none" data-ch="fup" data-k="${kind}" data-r="${esc(rid)}"></label><select class="inp s" id="fcat_${kind}_${esc(rid)}">${opts(FILECAT,kind==='inventory'?'list':kind==='invoice'?'faktura':kind==='vehicle'?'zmluva':'',  'Druh: automaticky')}</select><span class="small mut">PDF, fotky, výkresy, max. 10 MB</span></div>`:''}
+ ${fl.length?`<div class="flist">${fl.map(f=>fileRow(f)).join('')}</div>`:'<div class="empty small">Zatiaľ žiadne súbory.</div>'}</div>`}
+function refreshFBoxes(){document.querySelectorAll('.fbox').forEach(b=>{b.outerHTML=filesBox(b.dataset.k,b.dataset.r,b.dataset.t)})}
+function addFBoxToModal(kind,rid,title){const m=$('#mbox');if(m&&rid)m.insertAdjacentHTML('beforeend',`<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">${filesBox(kind,rid,title)}</div>`)}
+const _renderApp=renderApp;renderApp=function(){_renderApp();
+ {let w=$('#konfWrap');const on=ROUTE[0]==='konfigurator'&&(ROUTE[1]||'konf')==='konf';
+  if(on&&!w){w=document.createElement('div');w.id='konfWrap';w.innerHTML=`<iframe id="konfFrame" src="${KONF_URL}" title="Konfigurátor" style="width:100%;height:calc(100vh - 190px);min-height:600px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>`;$('#view').after(w)}
+  if(w)w.style.display=on?'block':'none'}if($('#modal').classList.contains('on'))document.querySelectorAll('#mbox .fbox').forEach(b=>{b.outerHTML=filesBox(b.dataset.k,b.dataset.r,b.dataset.t)})};
+
+/* súbory v moduloch */
+const _dok=VIEWS.dokumenty;
+VIEWS.dokumenty=()=>{const tab=ROUTE[1]||'smernice';const r=_dok();
+ const tabs=`<div class="tabs"><a class="${tab==='smernice'?'on':''}" href="#/dokumenty">Smernice a odkazy</a><a class="${tab==='subory'?'on':''}" href="#/dokumenty/subory">Súbory firmy</a><a class="${tab==='vsetky'?'on':''}" href="#/dokumenty/vsetky">Všetky súbory v portáli</a></div>`;
+ if(tab==='subory')return {t:'Dokumenty',h:tabs+`<div class="card">${filesBox('doc','firma','Súbory firmy – zmluvy, šablóny, certifikáty')}</div>`};
+ if(tab==='vsetky'){const q=norm(VIEWS.fq||''),k=VIEWS.fk||'',c=VIEWS.fc||'';
+  let fl=L('files').filter(f=>f.ready!==false);if(q)fl=fl.filter(f=>norm(f.name+' '+(f.uname||'')).includes(q));if(k)fl=fl.filter(f=>f.kind===k);if(c)fl=fl.filter(f=>f.cat===c);fl.sort((a,b)=>(b.at||0)-(a.at||0));
+  const tot=L('files').reduce((s,f)=>s+(f.size||0),0);
+  return {t:'Dokumenty',h:tabs+`<div class="row" style="margin-bottom:10px"><input class="inp s" placeholder="Hľadať súbor…" value="${esc(VIEWS.fq||'')}" data-in="fq"><select class="inp s" data-ch="fk">${opts(Object.entries(REFK).map(([k,v])=>[k,v[1]]),k,'Všade')}</select><select class="inp s" data-ch="fc">${opts(FILECAT,c,'Všetky druhy')}</select><span class="small mut">${fl.length} súborov · spolu ${fsize(tot)} z 1 GB</span></div><div class="card"><div class="flist">${fl.slice(0,300).map(f=>fileRow(f,true)).join('')||'<div class="empty">Nič.</div>'}</div></div>`}}
+ r.h=tabs+r.h;return r};
+
+/* ---------- Sklad: list výrobku ---------- */
+const _invForm=invForm;
+invForm=function(i){_invForm(i);const m=$('#mform');if(!m)return;
+ const v=i||{};m.querySelector('.row:last-child').insertAdjacentHTML('beforebegin',`<details open><summary class="small" style="cursor:pointer;margin:6px 0"><b>List výrobku / technické údaje</b></summary>
+ <div class="two"><label>Výrobca / značka<input id="f_maker" value="${esc(v.maker||'')}"></label><label>Kód výrobcu<input id="f_mcode" value="${esc(v.mcode||'')}"></label></div>
+ <div class="two"><label>Rozmery<input id="f_dims" value="${esc(v.dims||'')}" placeholder="2800 × 2070 × 18 mm"></label><label>Materiál / farba / dekor<input id="f_mat" value="${esc(v.mat||'')}"></label></div>
+ <label>Technické údaje, použitie, údržba<textarea id="f_tech">${esc(v.tech||'')}</textarea></label></details>`);
+ const sub=m.onsubmit;m.onsubmit=async e=>{const ex={maker:$('#f_maker').value.trim(),mcode:$('#f_mcode').value.trim(),dims:$('#f_dims').value.trim(),mat:$('#f_mat').value.trim(),tech:$('#f_tech').value.trim()};
+  if(i){await sub(e);await DB.upd('inventory',i.id,ex)}else{e.preventDefault();const o={};for(const k of ['name','sku','unit','qty','min','price','location','supplier']){const el=$('#f_'+k);if(el)o[k]=el.type==='number'?(el.value===''?null:Number(el.value)):el.value.trim()}o.qty=o.qty||0;const id=await DB.add('inventory',Object.assign(o,ex));closeModal();setTimeout(()=>itemView(id),50)}};
+ if(i)addFBoxToModal('inventory',i.id,'Technický list, fotky, certifikáty');
+};
+function itemView(id){const i=G('inventory',id);if(!i)return;const r=(k,v)=>v?`<tr><td class="mut">${k}</td><td>${v}</td></tr>`:'';
+ modal(`<h3>📦 ${esc(i.name)}</h3><div class="small mut" style="margin-top:-8px">List výrobku</div><table class="small" style="margin:10px 0">${r('Kód',esc(i.sku||''))}${r('Výrobca',esc([i.maker,i.mcode].filter(Boolean).join(' · ')))}${r('Rozmery',esc(i.dims||''))}${r('Materiál / dekor',esc(i.mat||''))}${r('Stav skladu',num(i.qty,2)+' '+esc(i.unit||''))}${r('Umiestnenie',esc(i.location||''))}${r('Dodávateľ',esc(i.supplier||''))}${can.mgmt()?r('Cena',i.price?eur(i.price)+' / '+esc(i.unit||'j.'):''):''}</table>${i.tech?`<p class="small" style="white-space:pre-wrap">${esc(i.tech)}</p>`:''}
+ ${filesBox('inventory',i.id,'Technický list, fotky, certifikáty')}<div class="row" style="margin-top:10px">${can.shop()?`<button class="btn" data-a="invEdit" data-id="${i.id}">Upraviť</button>`:''}<button class="btn" data-a="close">Zavrieť</button></div>`)}
+const _woForm=woForm;woForm=function(w){_woForm(w);if(w&&w.id)addFBoxToModal('workorder',w.id,'Výkresy, CNC podklady, fotky')};
+const _macForm=macForm;macForm=function(m){_macForm(m);if(m&&m.id)addFBoxToModal('machine',m.id,'Návod, revízie, servisné protokoly')};
+const _invoForm=invoForm;invoForm=function(i){_invoForm(i);if(i&&i.id)addFBoxToModal('invoice',i.id,'PDF faktúry')};
+
+/* ---------- Vozidlá ---------- */
+const VEXP=[['stk','STK'],['ek','Emisná kontrola'],['vignette','Diaľničná známka'],['pzp','PZP poistka'],['kasko','Havarijná poistka'],['service','Servis (dátum)'],['tires','Prezutie pneumatík'],['lekarnicka','Lekárnička']];
+function vehExp(days){const lim=dstr(Date.now()+(days??30)*864e5),out=[];
+ L('vehicles').filter(v=>v.active!==false).forEach(v=>{VEXP.forEach(([k,l])=>{if(v[k]&&v[k]<=lim)out.push({v,k,l,date:v[k],late:v[k]<today()})});
+  if(v.km&&v.serviceKm&&Number(v.km)>=Number(v.serviceKm)-1000)out.push({v,k:'serviceKm',l:'Servis podľa km ('+num(v.serviceKm)+' km)',date:today(),late:Number(v.km)>=Number(v.serviceKm)})});
+ return out.sort((a,b)=>a.date.localeCompare(b.date))}
+const myVehExp=()=>vehExp().filter(x=>can.mgmt()||x.v.driver===ME.id);
+function expBadge(d){if(!d)return '<span class="mut">—</span>';const days=Math.round((new Date(d+'T00:00')-new Date(today()+'T00:00'))/864e5);return `<span class="b ${days<0?'bad':days<=30?'warn':'ok'}">${fdate(d)}${days<0?' · po termíne':days<=30?' · o '+days+' d':''}</span>`}
+VIEWS.vozidla=()=>{const vs=L('vehicles').sort((a,b)=>(a.active===false)-(b.active===false)||a.name.localeCompare(b.name));const ex=myVehExp();
+ let h=ex.length?`<div class="card" style="border-left:4px solid var(--warn)"><h2>⚠️ Blíži sa alebo uplynul termín</h2><div class="list">${ex.map(x=>`<div class="row"><b>${esc(x.v.name)}</b> ${esc(x.v.plate||'')} · ${esc(x.l)} ${x.k==='serviceKm'?badge(num(x.v.km)+' km',x.late?'bad':'warn'):expBadge(x.date)}${can.mgmt()?`<span style="flex:1"></span><a href="#" data-a="vehEdit" data-id="${x.v.id}">upraviť</a>`:''}</div>`).join('')}</div></div>`:'';
+ h+=`<div class="grid">${vs.map(v=>`<div class="card cl" data-a="vehEdit" data-id="${v.id}" style="${v.active===false?'opacity:.55':''}"><h2>🚗 ${esc(v.name)} <span class="sp"></span><span class="b info" style="font-family:monospace">${esc(v.plate||'')}</span></h2>
+  <div class="small mut">${v.driver?'Vodič: '+esc(uname(v.driver))+' · ':''}${v.km?num(v.km)+' km':''}${v.vin?' · VIN '+esc(v.vin):''}</div>
+  <table class="small" style="margin-top:6px">${VEXP.filter(([k])=>v[k]).map(([k,l])=>`<tr><td class="mut">${l}</td><td>${expBadge(v[k])}</td></tr>`).join('')}${v.serviceKm?`<tr><td class="mut">Servis pri</td><td>${num(v.serviceKm)} km</td></tr>`:''}</table>
+  ${filesOf('vehicle',v.id).length?`<div class="small mut">📎 ${filesOf('vehicle',v.id).length} dokumentov</div>`:''}</div>`).join('')||'<div class="card empty">Zatiaľ žiadne vozidlá.</div>'}</div>`;
+ return {t:'Vozidlá',h,a:can.mgmt()?`<button class="btn p" data-a="vehNew">+ Vozidlo</button>`:''}};
+function vehForm(v){const isNew=!v.id;
+ if(!can.mgmt()){if(v.driver===ME.id){form('Stav tachometra – '+v.name,[{k:'km',l:'Aktuálny stav km',t:'number',req:1}],v,async o=>DB.upd('vehicles',v.id,{km:o.km,kmAt:today()}));addFBoxToModal('vehicle',v.id,'Doklady vozidla')}return}
+ form(isNew?'Nové vozidlo':v.name,[{k:'name',l:'Vozidlo',req:1,ph:'Ford Transit',half:1},{k:'plate',l:'EČV',half:1,ph:'BA123XY'},{k:'vin',l:'VIN',half:1},{k:'driver',l:'Vodič / zodpovedá',t:'user',half:1},{k:'km',l:'Stav km',t:'number',half:1},{k:'serviceKm',l:'Ďalší servis pri km',t:'number',half:1},
+  {k:'stk',l:'STK platí do',t:'date',half:1},{k:'ek',l:'Emisná kontrola do',t:'date',half:1},{k:'vignette',l:'Diaľničná známka do',t:'date',half:1},{k:'pzp',l:'PZP do',t:'date',half:1},{k:'kasko',l:'Havarijná poistka do',t:'date',half:1},{k:'service',l:'Servis (dátum)',t:'date',half:1},{k:'tires',l:'Prezutie pneumatík',t:'date',half:1},{k:'lekarnicka',l:'Lekárnička do',t:'date',half:1},
+  {k:'active',l:'Vo firme',t:'check',cl:'vozidlo je aktívne (odškrtni pri predaji)',d:true},{k:'note',l:'Poznámka (karta tankovania, poisťovňa, kontakt na servis…)',t:'textarea'}],v,async o=>{if(isNew)await DB.add('vehicles',Object.assign(o,{at:Date.now()}));else await DB.upd('vehicles',v.id,o)},isNew?'':delBtn('vehicles',v.id));
+ if(!isNew){bindDel('vehicles',v.id);addFBoxToModal('vehicle',v.id,'Technický preukaz, poistky, STK protokol')}}
+
+/* ---------- Náradie a požičovňa ---------- */
+const TSTATE={ok:['V poriadku','ok'],servis:['V oprave','warn'],vyradene:['Vyradené','']};
+const TCAT=[['elektro','Elektrické náradie'],['aku','Akumulátorové'],['rucne','Ručné náradie'],['meranie','Meranie'],['lesenie','Lešenie, rebríky'],['montaz','Montážne vybavenie'],['ochrana','Ochranné pomôcky'],['ine','Iné']];
+const openLoan=t=>L('loans').find(l=>l.toolId===t.id&&!l.returned);
+const loanWho=l=>l.kind==='externe'?(l.extName||'externý')+' (externe)':uname(l.uid);
+const loanDays=l=>Math.max(1,Math.ceil(((new Date((l.returned||today())+'T00:00'))-new Date(l.from+'T00:00'))/864e5)+1);
+const loansLate=()=>L('loans').filter(l=>!l.returned&&l.due&&l.due<today());
+VIEWS.naradie=()=>{const tab=ROUTE[1]||'zoznam';
+ let h=`<div class="tabs"><a class="${tab==='zoznam'?'on':''}" href="#/naradie">Zoznam náradia</a><a class="${tab==='pozicovna'?'on':''}" href="#/naradie/pozicovna">Požičovňa${loansLate().length?' ('+loansLate().length+' po termíne)':''}</a><a class="${tab==='historia'?'on':''}" href="#/naradie/historia">História</a></div>`;
+ if(tab==='zoznam'){const q=norm(VIEWS.tq||''),c=VIEWS.tc||'';let ts=L('tools');if(q)ts=ts.filter(t=>norm([t.name,t.code,t.serial,t.location,t.brand].join(' ')).includes(q));if(c)ts=ts.filter(t=>t.cat===c);ts.sort((a,b)=>a.name.localeCompare(b.name));
+  const out=ts.filter(t=>openLoan(t)).length;
+  h+=`<div class="row" style="margin-bottom:10px"><input class="inp s" placeholder="Hľadať náradie…" value="${esc(VIEWS.tq||'')}" data-in="tq"><select class="inp s" data-ch="tc">${opts(TCAT,c,'Všetky druhy')}</select><span class="small mut">${ts.length} ks · ${out} požičaných</span></div>
+  <div class="card"><div class="tw"><table><tr><th>Náradie</th><th>Kód / výr. č.</th><th>Kde je</th><th>Stav</th>${can.mgmt()?'<th class="num">Hodnota</th>':''}<th class="num">Požičovné / deň</th><th></th></tr>${ts.map(t=>{const l=openLoan(t);return `<tr><td class="cl" data-a="toolEdit" data-id="${t.id}"><b>${esc(t.name)}</b><div class="small mut">${esc([t.brand,lbl(TCAT,t.cat)].filter(Boolean).join(' · '))}</div></td><td class="small">${esc(t.code||'')}${t.serial?'<br>'+esc(t.serial):''}</td>
+   <td>${l?`<b>${esc(loanWho(l))}</b><div class="small ${l.due&&l.due<today()?'':'mut'}" style="${l.due&&l.due<today()?'color:var(--bad)':''}">do ${fdate(l.due)}${l.projectId?' · '+esc(pname(l.projectId)):''}</div>`:esc(t.location||'sklad')}</td><td>${badge(...(TSTATE[t.state||'ok']||['','']))}${t.revision?`<div class="small">revízia ${expBadge(t.revision)}</div>`:''}</td>${can.mgmt()?`<td class="num">${t.value?eur(t.value):''}</td>`:''}<td class="num">${t.rate?eur(t.rate):''}</td>
+   <td style="white-space:nowrap">${l?(can.shop()||l.uid===ME.id?`<button class="btn s g" data-a="loanRet" data-id="${l.id}">Vrátiť</button>`:''):(t.state||'ok')==='ok'?`<button class="btn s" data-a="loanNew" data-id="${t.id}">Požičať</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Zatiaľ žiadne náradie.</td></tr>'}</table></div></div>`}
+ else{const act=tab==='pozicovna';const ls=L('loans').filter(l=>act?!l.returned:!!l.returned).sort((a,b)=>act?(a.due||'9').localeCompare(b.due||'9'):(b.returned||'').localeCompare(a.returned||'')).slice(0,400);
+  const inc=L('loans').filter(l=>l.returned&&l.kind==='externe'&&l.returned.startsWith(today().slice(0,4))).reduce((s,l)=>s+(Number(l.price)||0),0);
+  h+=`${!act&&can.mgmt()?`<p class="small">Tržby z externej požičovne tento rok: <b>${eur(inc)}</b></p>`:''}<div class="card"><div class="tw"><table><tr><th>Náradie</th><th>Komu</th><th>Od</th><th>${act?'Vrátiť do':'Vrátené'}</th><th class="num">Dní</th><th class="num">Cena</th><th>Poznámka</th><th></th></tr>${ls.map(l=>{const t=G('tools',l.toolId)||{};const late=act&&l.due&&l.due<today();return `<tr><td><b>${esc(t.name||'?')}</b></td><td>${esc(loanWho(l))}${l.extPhone?`<div class="small"><a href="tel:${esc(l.extPhone.replace(/\s/g,''))}">${esc(l.extPhone)}</a></div>`:''}</td><td>${fdate(l.from)}</td><td style="${late?'color:var(--bad);font-weight:600':''}">${fdate(act?l.due:l.returned)}${late?' · po termíne':''}</td><td class="num">${loanDays(l)}</td><td class="num">${l.kind==='externe'?eur(act?(Number(t.rate)||0)*loanDays(l):l.price||0):''}${l.deposit?`<div class="small mut">záloha ${eur(l.deposit)}</div>`:''}</td><td class="small">${esc(l.note||'')}${l.retNote?'<br>↩ '+esc(l.retNote):''}</td><td>${act&&(can.shop()||l.uid===ME.id)?`<button class="btn s g" data-a="loanRet" data-id="${l.id}">Vrátiť</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="empty">Nič.</td></tr>'}</table></div></div>`}
+ return {t:'Náradie a požičovňa',h,a:can.shop()?`<button class="btn p" data-a="toolNew">+ Náradie</button>`:''}};
+function toolForm(t){const isNew=!t.id;
+ if(!can.shop()){modal(`<h3>🧰 ${esc(t.name)}</h3><p class="small">${esc([t.brand,t.code,t.serial].filter(Boolean).join(' · '))}</p><p style="white-space:pre-wrap">${esc(t.note||'')}</p>${filesBox('tool',t.id,'Návod a fotky')}<button class="btn" data-a="close">Zavrieť</button>`);return}
+ form(isNew?'Nové náradie':t.name,[{k:'name',l:'Názov',req:1,ph:'Aku vŕtačka Makita DDF484'},{k:'cat',l:'Druh',t:'select',o:TCAT,half:1},{k:'brand',l:'Značka',half:1},{k:'code',l:'Inventárne číslo',half:1},{k:'serial',l:'Výrobné číslo',half:1},{k:'location',l:'Kde býva uložené',half:1,ph:'Dielňa – skriňa 2'},{k:'state',l:'Stav',t:'select',o:Object.entries(TSTATE).map(([k,v])=>[k,v[0]]),half:1},{k:'value',l:'Hodnota €',t:'number',half:1},{k:'rate',l:'Požičovné € / deň (externe)',t:'number',half:1},{k:'bought',l:'Kúpené',t:'date',half:1},{k:'warranty',l:'Záruka do',t:'date',half:1},{k:'revision',l:'Revízia el. náradia do',t:'date',half:1},{k:'resp',l:'Zodpovedá',t:'user',half:1},{k:'note',l:'Poznámka, príslušenstvo',t:'textarea'}],t,async o=>{if(isNew)await DB.add('tools',Object.assign(o,{at:Date.now()}));else await DB.upd('tools',t.id,o)},isNew?'':delBtn('tools',t.id));
+ if(!isNew){bindDel('tools',t.id);addFBoxToModal('tool',t.id,'Návod, záručný list, fotky')}}
+function loanForm(t){const ext=can.shop();
+ form('Požičať: '+t.name,[...(ext?[{k:'kind',l:'Komu',t:'select',o:[['interne','Kolegovi (interne)'],['externe','Zákazníkovi / externe (za poplatok)']],half:1},{k:'uid',l:'Kolega',t:'user',half:1,d:ME.id},{k:'extName',l:'Externý: meno / firma',half:1},{k:'extPhone',l:'Externý: telefón',t:'tel',half:1},{k:'deposit',l:'Záloha €',t:'number',half:1}]:[]),{k:'from',l:'Od',t:'date',req:1,half:1,d:today()},{k:'due',l:'Vrátiť do',t:'date',req:1,half:1,d:dstr(Date.now()+864e5)},{k:'projectId',l:'Na projekt',t:'project'},{k:'note',l:'Poznámka (stav, príslušenstvo)',t:'textarea'}],{},async o=>{
+  if(!ext){o.kind='interne';o.uid=ME.id}if(o.kind==='interne'){o.extName='';o.extPhone='';if(!o.uid){toast('Vyber kolegu');throw 0}}else if(!o.extName){toast('Napíš, komu požičiavaš');throw 0}else o.uid=ME.id;
+  if(o.due<o.from){toast('Dátum vrátenia je pred začiatkom');throw 0}
+  await DB.add('loans',Object.assign(o,{toolId:t.id,by:ME.id,at:Date.now(),returned:''}))});
+ const k=$('#f_kind');if(k){const sw=()=>{const e=k.value==='externe';['f_uid'].forEach(i=>$('#'+i).closest('label').style.display=e?'none':'');['f_extName','f_extPhone','f_deposit'].forEach(i=>$('#'+i).closest('label').style.display=e?'':'none')};k.addEventListener('change',sw);sw()}}
+function loanRet(l){const t=G('tools',l.toolId)||{};const price=l.kind==='externe'?(Number(t.rate)||0)*loanDays(Object.assign({},l,{returned:today()})):0;
+ form('Vrátiť: '+(t.name||''),[{k:'returned',l:'Vrátené dňa',t:'date',req:1,d:today(),half:1},...(l.kind==='externe'?[{k:'price',l:'Požičovné € (vypočítané)',t:'number',d:price,half:1}]:[]),{k:'retNote',l:'Stav pri vrátení (poškodenie, chýba príslušenstvo…)',t:'textarea'}],{},async o=>{await DB.upd('loans',l.id,o);if(/poškod|pokaz|nefung|chýba/i.test(o.retNote||'')&&can.shop())await DB.upd('tools',l.toolId,{state:'servis'})})}
+
+/* ---------- Konfigurátor nábytku ---------- */
+const KONF_URL='konfigurator.html',KZKEY='konf-zakazky-v1';
+const KNAMES={kuchyna:'Kuchyňa',cnc:'CNC výroba',lis:'Lisovanie',skrina:'Skriňa',komoda:'Komoda',postel:'Posteľ',dvierka:'Dvierka a čelá',dvere:'Interiérové dvere',altanok:'Altánok'};
+function konfZk(){try{const w=$('#konfFrame')&&$('#konfFrame').contentWindow;if(w&&Array.isArray(w.ZK))return w.ZK}catch(e){}try{return JSON.parse(localStorage.getItem(KZKEY))||[]}catch(e){return []}}
+const kDeal=z=>L('deals').find(d=>d.konfId===z.id);
+VIEWS.konfigurator=()=>{const tab=ROUTE[1]||'konf';
+ let h=`<div class="tabs"><a class="${tab==='konf'?'on':''}" href="#/konfigurator">Konfigurátor</a><a class="${tab==='prevziat'?'on':''}" href="#/konfigurator/prevziat">Prevziať zákazky do portálu</a></div>`;
+ if(tab==='konf')return {t:'Konfigurátor nábytku',h:h+`<p class="small mut">Nacenenie, výkresy a podklady pre výrobu. Keď uložíš zákazku (režim Výroba → „Uložiť ako zákazku“), prevezmeš ju v druhej záložke do obchodu, ponuky a výroby.</p>`,a:`<a class="btn" href="${KONF_URL}" target="_blank" rel="noopener">Otvoriť na celú obrazovku ↗</a>`,keep:true};
+ const zk=konfZk();
+ h+=`<div class="card"><p class="small">Tu sú zákazky uložené v konfigurátore v tomto prehliadači. Jedným klikom z nich vznikne <b>obchodná príležitosť s cenovou ponukou</b>, a keď ju zákazník prijme, aj <b>projekt a výrobná zákazka</b>.</p>
+ ${zk.length?`<div class="tw"><table><tr><th>Číslo</th><th>Dátum</th><th>Zákazník</th><th>Produkt</th><th class="num">Cena bez DPH</th><th class="num">Plánovaný zisk</th><th>V portáli</th><th></th></tr>${zk.slice().reverse().map(z=>{const d=kDeal(z);const p=z.plan||{};return `<tr><td>${esc(z.id)}</td><td>${fdate(z.created)}</td><td>${esc(z.name||'')}${z.city?`<div class="small mut">${esc(z.city)}</div>`:''}</td><td>${esc(KNAMES[z.prod]||z.prod)}<div class="small mut">${esc(z.dim||'')}</div></td><td class="num">${eur(p.net||0)}</td><td class="num">${eur(p.profit??((p.net||0)-(p.total||0)))}</td>
+  <td>${d?`<a href="#" data-a="dealEdit" data-id="${d.id}">${badge(lbl(STAGES,d.stage),'info')}</a>${d.projectId?`<div class="small"><a href="#/projekt/${esc(d.projectId)}">projekt</a></div>`:''}`:'<span class="mut small">nie</span>'}</td>
+  <td style="white-space:nowrap">${!d&&can.crm()?`<button class="btn s p" data-a="konfDeal" data-id="${esc(z.id)}">→ Obchod a ponuka</button>`:''}${d&&!d.projectId&&can.proj()?`<button class="btn s g" data-a="konfProj" data-id="${esc(z.id)}">→ Projekt a výroba</button>`:''}</td></tr>`}).join('')}</table></div>`:'<div class="empty">V konfigurátore zatiaľ nie sú uložené žiadne zákazky (alebo boli uložené v inom prehliadači – vtedy použi import súboru nižšie).</div>'}
+ <div class="row" style="margin-top:10px"><label class="btn s" style="cursor:pointer">⬆ Import zákaziek zo súboru (JSON)<input type="file" accept=".json,application/json" style="display:none" data-ch="konfImp"></label></div></div>`;
+ return {t:'Konfigurátor nábytku',h}};
+async function konfDeal(z){const p=z.plan||{};const nm=(z.name||'').trim();
+ let c=nm&&L('companies').find(x=>norm(x.name)===norm(nm));
+ const cid=c?c.id:await DB.add('companies',{name:nm||('Zákazník '+z.id),kind:'zakaznik',address:z.city||'',owner:ME.id,at:Date.now(),source:'konfigurator'});
+ const title=(KNAMES[z.prod]||z.prod)+(z.dim?' '+z.dim:'');
+ const quote={number:'CP-'+z.id,date:today(),valid:30,vat:VAT_DEFAULT,disc:0,items:[{t:title+(z.info?' – '+z.info:''),q:1,u:'ks',p:Math.round((p.net||0)*100)/100}],note:'Podľa konfigurácie '+z.id+'.'};
+ const id=await DB.add('deals',{title,companyId:cid,stage:z.status==='prijata'?'vyhrate':'ponuka',value:Math.round(p.net||0),prob:z.status==='prijata'?100:50,owner:ME.id,next:dstr(Date.now()+3*864e5),nextStep:'Zavolať k ponuke',source:'web',note:[z.info,z.city?'Miesto montáže: '+z.city:'',z.note].filter(Boolean).join('\n'),at:Date.now(),createdBy:ME.id,konfId:z.id,konf:{prod:z.prod,dim:z.dim||'',info:z.info||'',plan:p},quote});
+ toast('Vytvorená obchodná príležitosť s ponukou CP-'+z.id);render();return id}
+async function konfProj(z){const d=kDeal(z);if(!d)return;const p=z.plan||{};const c=G('companies',d.companyId)||{};
+ const pid=await DB.add('projects',{name:d.title+(c.name?' – '+c.name:''),client:c.name||z.name||'',phase:'vyroba',budget:p.net||null,lead:ME.id,address:z.city||c.address||'',desc:[z.info,'Konfigurácia '+z.id].filter(Boolean).join('\n'),at:Date.now(),createdBy:ME.id,dealId:d.id,konfId:z.id});
+ await DB.add('workorders',{code:z.id,title:d.title,projectId:pid,qty:1,status:'planovane',due:dstr(Date.now()+Math.max(7,Number(p.days)||21)*864e5),materials:z.info||'',desc:`Plán z konfigurátora: dielňa ${num(p.hD||0,1)} h${p.withM?', montáž '+num(p.hM||0,1)+' h':''}, materiál ${eur(p.mat||0)}.`,at:Date.now(),createdBy:ME.id});
+ await DB.upd('deals',d.id,{projectId:pid,stage:'vyhrate',closedAt:Date.now()});toast('Projekt a výrobná zákazka vytvorené');go('projekt/'+pid)}
+
+/* ---------- E-mail: prílohy a faktúry ---------- */
+const _posta=VIEWS.posta;
+VIEWS.posta=()=>{const r=_posta();if((ROUTE[1]||'dorucene')!=='dorucene')return r;
+ L('mail').forEach(m=>{const fl=filesOf('mail',m.id);const inv=m.inv&&(m.inv.number||m.inv.amount);if(!fl.length&&!inv)return;
+  const key=`data-a="mailDone" data-id="${m.id}"`;const ix=r.h.indexOf(key);const anchor=ix>=0?r.h.lastIndexOf('<div class="row" style="margin-top:6px">',ix):r.h.indexOf(`data-a="mailTask" data-id="${m.id}"`)>=0?r.h.lastIndexOf('<div class="row" style="margin-top:6px">',r.h.indexOf(`data-a="mailTask" data-id="${m.id}"`)):-1;
+  if(anchor<0)return;
+  const add=`<div class="row small" style="margin-top:6px;gap:6px">${fl.map(f=>`<a href="#" class="b" data-a="fileOpen" data-id="${f.id}">${ficon(f.mime)} ${esc(f.name)} · ${fsize(f.size)}</a><a href="#" class="small" data-a="fileMove" data-id="${f.id}">zaradiť</a>`).join(' ')}${inv?`<span class="b warn">💶 ${esc(m.inv.supplier||'')} ${m.inv.number?'č. '+esc(m.inv.number):''} ${m.inv.amount?eur(m.inv.amount):''} ${m.inv.due?'splatná '+fdate(m.inv.due):''}</span><button class="btn s p" data-a="mailInv" data-id="${m.id}">💶 Zaevidovať faktúru</button>`:''}</div>`;
+  r.h=r.h.slice(0,anchor)+add+r.h.slice(anchor)});
+ return r};
+function fileMoveForm(f){const pr=projOpts();
+ form('Zaradiť súbor: '+f.name,[{k:'kind',l:'Kam',t:'select',o:[['project','K projektu'],['doc','Do dokumentov firmy'],['invoice','K faktúre'],['vehicle','K vozidlu'],['inventory','K položke skladu'],['tool','K náradiu']],half:1},{k:'cat',l:'Druh',t:'select',o:FILECAT,half:1},{k:'rid_project',l:'Projekt',t:'select',o:pr,empty:'— vyber —'},{k:'rid_invoice',l:'Faktúra',t:'select',o:L('invoices').sort((a,b)=>(b.issued||'').localeCompare(a.issued||'')).map(i=>[i.id,(i.number||'')+' · '+cname(i.companyId)+' · '+eur(i.amount)]),empty:'— vyber —'},{k:'rid_vehicle',l:'Vozidlo',t:'select',o:L('vehicles').map(v=>[v.id,v.name+' '+(v.plate||'')]),empty:'— vyber —'},{k:'rid_inventory',l:'Položka skladu',t:'select',o:L('inventory').map(i=>[i.id,i.name]),empty:'— vyber —'},{k:'rid_tool',l:'Náradie',t:'select',o:L('tools').map(t=>[t.id,t.name]),empty:'— vyber —'}],{kind:f.kind==='mail'?(f.cat==='faktura'?'invoice':'project'):f.kind,cat:f.cat,['rid_'+f.kind]:f.rid},async o=>{const rid=o.kind==='doc'?'firma':o['rid_'+o.kind];if(!rid){toast('Vyber, kam to patrí');throw 0}await moveFile(f.id,o.kind,rid,o.cat);toast('Zaradené')});
+ const k=$('#f_kind');const sw=()=>['project','invoice','vehicle','inventory','tool'].forEach(x=>$('#f_rid_'+x).closest('label').style.display=k.value===x?'':'none');k.addEventListener('change',sw);sw()}
+async function mailInv(m){const iv=m.inv||{};const em=(m.fromEmail||'').toLowerCase();
+ let c=L('companies').find(x=>(x.email||'').toLowerCase()===em)||(iv.supplier&&L('companies').find(x=>norm(x.name)===norm(iv.supplier)));
+ const cid=c?c.id:await DB.add('companies',{name:iv.supplier||m.fromName||em,kind:'dodavatel',email:m.fromEmail||'',at:Date.now(),ico:iv.ico||''});
+ invoForm({dir:'prijata',number:iv.number||'',companyId:cid,amount:iv.amount||null,issued:iv.issued||today(),due:iv.due||'',note:[iv.iban?'IBAN '+iv.iban:'',iv.vs?'VS '+iv.vs:'','Z e-mailu: '+(m.subject||'')].filter(Boolean).join(' · '),_after:async nid=>{for(const f of filesOf('mail',m.id))await moveFile(f.id,'invoice',nid,'faktura');await DB.upd('mail',m.id,{status:'vybavene',doneBy:ME.id,doneAt:Date.now()})}})}
+
+/* ---------- napojenie: navigácia, nástenka, kalendár, hľadanie ---------- */
+{const i=NAV.findIndex(n=>n.id==='dielna');NAV.splice(i+1,0,{id:'naradie',i:'🧰',l:'Náradie a požičovňa',n:()=>can.shop()?loansLate().length:L('loans').filter(l=>!l.returned&&l.uid===ME.id&&l.due<today()).length});
+ const j=NAV.findIndex(n=>n.id==='agenda');NAV.splice(j+1,0,{id:'vozidla',i:'🚗',l:'Vozidlá',n:()=>myVehExp().length});
+ const k=NAV.findIndex(n=>n.id==='obchod');NAV.splice(k+1,0,{id:'konfigurator',i:'🛋️',l:'Konfigurátor nábytku',r:['majitel','manazer','architekt','dielna']});}
+const _n0=VIEWS.nastenka0;
+VIEWS.nastenka0=()=>{const r=_n0();let add='';
+ const ve=myVehExp();if(ve.length)add+=`<div class="card"><h2>🚗 Vozidlá – termíny</h2><div class="list">${ve.slice(0,6).map(x=>`<div><b>${esc(x.v.name)}</b> ${esc(x.v.plate||'')} · ${esc(x.l)} ${x.k==='serviceKm'?'':expBadge(x.date)}</div>`).join('')}</div><a href="#/vozidla" class="small">všetky vozidlá →</a></div>`;
+ const my=L('loans').filter(l=>!l.returned&&l.uid===ME.id&&l.kind!=='externe');const late=can.shop()?loansLate():[];
+ if(my.length||late.length)add+=`<div class="card"><h2>🧰 Náradie</h2><div class="list">${my.map(l=>`<div>Máš požičané <b>${esc((G('tools',l.toolId)||{}).name||'')}</b> · vrátiť do ${fdate(l.due)}${l.due<today()?' '+badge('po termíne','bad'):''}</div>`).join('')}${late.filter(l=>l.uid!==ME.id||l.kind==='externe').map(l=>`<div>⚠️ <b>${esc((G('tools',l.toolId)||{}).name||'')}</b> u ${esc(loanWho(l))} – malo byť vrátené ${fdate(l.due)}</div>`).join('')}</div><a href="#/naradie/pozicovna" class="small">požičovňa →</a></div>`;
+ if(add){const ix=r.h.lastIndexOf('</div>');r.h=r.h.slice(0,ix)+add+r.h.slice(ix)}return r};
+const _cal4=calEvents;calEvents=function(){const ev=_cal4();
+ L('vehicles').filter(v=>v.active!==false&&(can.mgmt()||v.driver===ME.id)).forEach(v=>VEXP.forEach(([k,l])=>{if(v[k])ev.push({date:v[k],ico:'🚗',txt:l+': '+v.name+' '+(v.plate||''),href:'#/vozidla',cls:'warn'})}));
+ L('loans').filter(l=>!l.returned&&l.due&&(can.shop()||l.uid===ME.id)).forEach(l=>ev.push({date:l.due,ico:'🧰',txt:'Vrátiť: '+((G('tools',l.toolId)||{}).name||'')+' ('+loanWho(l)+')',href:'#/naradie/pozicovna',cls:''}));
+ return ev};
+const _si4=searchIndex;searchIndex=function(){const r=_si4();
+ L('files').filter(f=>f.ready!==false).forEach(f=>r.push({ico:ficon(f.mime),title:f.name,sub:[lbl(FILECAT,f.cat),(REFK[f.kind]||['',''])[1]].join(' · '),href:null,act:'fileOpen',id:f.id}));
+ L('vehicles').forEach(v=>r.push({ico:'🚗',title:v.name+' '+(v.plate||''),sub:'Vozidlo'+(v.stk?' · STK '+fdate(v.stk):''),href:'#/vozidla'}));
+ L('tools').forEach(t=>{const l=openLoan(t);r.push({ico:'🧰',title:t.name,sub:[t.code,l?'požičané: '+loanWho(l):t.location].filter(Boolean).join(' · '),href:'#/naradie'})});
+ return r};
+
+Object.assign(ACT,{
+ fileOpen:d=>openFile(d.id),fileDel:d=>{const f=G('files',d.id);confirmBox('Zmazať súbor '+(f&&f.name||'')+'?',()=>delFile(d.id))},
+ fileMove:d=>{const f=G('files',d.id);closeModal();setTimeout(()=>fileMoveForm(f),0)},
+ invView:d=>itemView(d.id),
+ vehNew:()=>vehForm({active:true}),vehEdit:d=>vehForm(G('vehicles',d.id)),
+ toolNew:()=>toolForm({state:'ok',cat:'elektro'}),toolEdit:d=>toolForm(G('tools',d.id)),
+ loanNew:d=>loanForm(G('tools',d.id)),loanRet:d=>loanRet(G('loans',d.id)),
+ konfDeal:d=>{const z=konfZk().find(x=>x.id===d.id);if(z)konfDeal(z)},konfProj:d=>{const z=konfZk().find(x=>x.id===d.id);if(z)konfProj(z)},
+ mailInv:d=>mailInv(G('mail',d.id)),
+});
+Object.assign(CH,{
+ fup:el=>{const files=[...el.files];el.value='';const k=el.dataset.k,r=el.dataset.r;const c=document.getElementById('fcat_'+k+'_'+r);uploadFiles(files,k,r,c&&c.value)},
+ fk:el=>{VIEWS.fk=el.value;render()},fc:el=>{VIEWS.fc=el.value;render()},tc:el=>{VIEWS.tc=el.value;render()},
+ konfImp:async el=>{const f=el.files[0];el.value='';if(!f)return;try{const a=JSON.parse(await f.text());const arr=Array.isArray(a)?a:a.zakazky||a.ZK||[a];const cur=konfZk();let n=0;arr.forEach(z=>{if(z&&z.id&&z.plan&&!cur.some(x=>x.id===z.id)){cur.push(z);n++}});localStorage.setItem(KZKEY,JSON.stringify(cur));toast('Načítaných zákaziek: '+n);render()}catch(e){toast('Súbor sa nedá prečítať')}},
+});
+
+/* ---------- Dodávatelia z konfigurátora → Dodávatelia a Kontakty ---------- */
+function konfSup(){try{const w=$('#konfFrame')&&$('#konfFrame').contentWindow;if(w&&w.SUP)return Object.values(w.SUP)}catch(e){}return KSUP}
+async function konfSupImport(){let n=0,u=0;
+ for(const s of konfSup()){if(!s||!s.n)continue;const web=s.web?(/^https?:/.test(s.web)?s.web:'https://'+s.web):'';
+  const ex=L('companies').find(c=>norm(c.name)===norm(s.n));
+  const o={name:s.n,kind:'dodavatel',web,email:s.mail||'',phone:s.tel||'',category:'Materiál pre konfigurátor',note:s.note||'',source:'konfigurator'};
+  if(ex){const p={};for(const k of ['web','email','phone','note'])if(o[k]&&!ex[k])p[k]=o[k];if(Object.keys(p).length){await DB.upd('companies',ex.id,p);u++}continue}
+  const cid=await DB.add('companies',Object.assign(o,{at:Date.now(),owner:ME.id}));
+  if(!L('contacts').some(c=>c.companyId===cid))await DB.add('contacts',{name:s.n,companyId:cid,type:'dodavatel',zamer:['material'],email:s.mail||'',phone:s.tel||'',web,note:s.note||'',country:'Slovensko',at:Date.now(),createdBy:ME.id,imported:true});
+  n++}
+ toast(`Dodávatelia z konfigurátora: ${n} nových${u?', '+u+' doplnených':''}`);render()}
+ACT.konfSup=konfSupImport;
+const _konfV=VIEWS.konfigurator;VIEWS.konfigurator=()=>{const r=_konfV();if(ROUTE[1]==='prevziat'){const have=konfSup().filter(s=>L('companies').some(c=>norm(c.name)===norm(s.n))).length;
+ r.h+=`<div class="card"><h2>🚚 Dodávatelia z konfigurátora</h2><p class="small">Konfigurátor pozná ${konfSup().length} dodávateľov (${konfSup().map(s=>esc(s.n)).join(', ')}). ${have?have+' z nich už v portáli je.':''} Uložia sa do <b>Dodávatelia a nákup</b> aj do <b>Kontaktov</b> s webom, e-mailom, telefónom a poznámkou, čo dodávajú.</p>${can.crm()||can.shop()?`<button class="btn p" data-a="konfSup">Uložiť dodávateľov do portálu</button>`:''}</div>`}return r};
+
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
@@ -1314,6 +1569,9 @@ function seed(){
   m5:{threadId:'demo5',fromName:'Veľtrh Nábytok',fromEmail:'news@example.com',subject:'Pozvánka na veľtrh 2027',summary:'Reklamný newsletter.',action:'',category:'marketing',priority:'nizka',date:t(-3,7,0),status:'nove'}};
  D.outbox={x1:{kind:'hromadny',to:[{email:'zuzana@linia.example.com',name:'Ing. arch. Zuzana Lineárna'}],subject:'Novinky pre architektov',body:'Dobrý deň {meno}, …',campaignId:'k2',status:'odoslane',sentCount:1,uid:'u1',name:'Ján Majer',at:t(-57,10),marketing:true}};
  D.meta.agent={lastRun:Date.now()-3*60000,quota:96};D.meta.agentcfg={autoDraft:true,signature:'S pozdravom\nJán Majer\nUkážka s.r.o.',context:'Sme stolárska firma z Pezinka, robíme kuchyne a interiéry na mieru.'};
+ D.vehicles={v1:{name:'Ford Transit',plate:'BA123XY',vin:'WF0XXXTTGX1234567',driver:'u4',km:148200,serviceKm:150000,stk:d(12),ek:d(12),vignette:d(-3),pzp:d(95),kasko:d(95),service:d(140),tires:d(60),lekarnicka:d(200),active:true},v2:{name:'Škoda Octavia Combi',plate:'PK456AB',driver:'u2',km:61000,serviceKm:75000,stk:d(300),ek:d(300),vignette:d(41),pzp:d(25),active:true}};
+ D.tools={o1:{name:'Aku vŕtačka Makita DDF484',cat:'aku',brand:'Makita',code:'N-001',location:'Dielňa – skriňa 2',state:'ok',value:189,rate:8},o2:{name:'Ponorná píla Festool TS 55',cat:'elektro',brand:'Festool',code:'N-002',serial:'10234567',location:'Dielňa – skriňa 1',state:'ok',value:690,rate:25,revision:d(20)},o3:{name:'Laserový krížový laser Bosch',cat:'meranie',brand:'Bosch',code:'N-003',location:'Kancelária',state:'ok',value:240,rate:10},o4:{name:'Hliníkové lešenie 4 m',cat:'lesenie',code:'N-004',location:'Sklad – vonku',state:'ok',value:950,rate:30},o5:{name:'Fréza Festool OF 1400',cat:'elektro',brand:'Festool',code:'N-005',location:'Dielňa',state:'servis',value:620},o6:{name:'Sada svoriek 12 ks',cat:'rucne',code:'N-006',location:'Dielňa – stena',state:'ok',value:180}};
+ D.loans={y1:{toolId:'o1',kind:'interne',uid:'u6',from:d(-2),due:d(3),projectId:'p1',by:'u4',returned:'',note:'2 batérie, nabíjačka'},y2:{toolId:'o4',kind:'externe',uid:'u4',extName:'Peter Novák',extPhone:'+421 903 222 111',deposit:200,from:d(-6),due:d(-1),by:'u4',returned:'',note:''},y3:{toolId:'o3',kind:'interne',uid:'u3',from:d(-20),due:d(-18),returned:d(-18),by:'u3'}};
  saveLocal();
 }
 
