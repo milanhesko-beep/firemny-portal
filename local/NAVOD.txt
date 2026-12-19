@@ -1,0 +1,43 @@
+FIREMNÝ PORTÁL – verzia s dátami na vašom počítači
+==================================================
+
+ČO TO JE
+Firemný portál pre celú firmu (dochádzka, žiadosti, projekty, výkresy, dielňa a sklad,
+obchod, faktúry, agenda...). Beží na JEDNOM počítači vo vašej firme. Všetky dáta sú
+uložené iba na ňom – nikde na internete, nikde u výrobcu.
+
+SPUSTENIE
+1. Skopírujte FiremnyPortal.exe napríklad na Plochu.
+2. Dvakrát naň kliknite. Otvorí sa čierne okno a prehliadač s portálom.
+   (Windows sa môže spýtať "Chrániť počítač" – kliknite Ďalšie informácie → Spustiť.
+    Pri otázke o prístupe do siete povoľte Súkromné siete.)
+3. Pri prvom spustení zadajte názov firmy, svoje meno, e-mail a heslo. Ste majiteľ.
+Čierne okno nechajte otvorené, kým má portál fungovať. Zatvorením sa portál bezpečne vypne.
+Tip: aby sa portál spúšťal sám, dajte odkaz na FiremnyPortal.exe do priečinka
+     Po spustení (Win+R → shell:startup).
+
+KOLEGOVIA
+- Majiteľ alebo manažér: Ľudia a prístupy → Pozvať (e-mail + rola).
+- Portál vytvorí pozvánku s adresou a jednorazovým kódom. Pošlite ju kolegovi.
+- Kolega otvorí adresu v prehliadači (počítač, mobil, tablet v tej istej sieti),
+  klikne "Mám pozvánku – vytvoriť účet", zadá e-mail, kód a heslo.
+- Bez kódu sa nikto nezaregistruje. Prístup sa dá kedykoľvek vypnúť.
+- Zabudnuté heslo: majiteľ v Nastaveniach → Zabudnuté heslo kolegu.
+
+KDE SÚ DÁTA A ZÁLOHY
+- Dáta:   C:\Users\<vaše meno>\Firemny portal\portal-data.json
+- Zálohy: C:\Users\<vaše meno>\Firemny portal\Zalohy\
+- Záloha sa robí sama: pri spustení, každú hodinu (ak sa niečo zmenilo) a pri vypnutí.
+  Drží sa všetko z posledných 2 dní, potom 1 za deň (60 dní) a 1 za mesiac (2 roky).
+- Odporúčame v Nastaveniach zadať aj druhý priečinok na zálohy, napr. USB disk
+  (E:\Zalohy portalu) – keby sa pokazil disk počítača.
+- Obnovenie: Nastavenia → Obnovenie zo zálohy → Obnoviť. Aktuálny stav sa pred tým
+  tiež uloží, takže sa dá vrátiť späť.
+- Presun na nový počítač: skopírujte celý priečinok "Firemny portal" a FiremnyPortal.exe.
+
+BEZPEČNOSŤ
+- Heslá sú uložené iba ako odtlačok (scrypt), nie čitateľne.
+- Oprávnenia podľa rolí kontroluje program na počítači, nie prehliadač.
+- Po 8 nesprávnych heslách z jedného zariadenia sa prihlasovanie na 15 minút zablokuje.
+- Portál je dostupný iba vo vašej sieti. Neotvárajte port 8080 do internetu na routeri.
+- Počítač s portálom chráňte heslom do Windows a šifrovaním disku (BitLocker).

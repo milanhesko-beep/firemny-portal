@@ -181,17 +181,22 @@ const can={
 };
 
 /* ================= Dátová vrstva ================= */
-const DEMO=!FB_CONFIG||/[?&]demo\b/.test(location.search);
+// Lokálna verzia (program na PC, priečinok local/) nastaví window.FP_LOCAL – dáta idú na server na tom PC.
+const LOCAL=!!window.FP_LOCAL;
+const DEMO=!LOCAL&&(!FB_CONFIG||/[?&]demo\b/.test(location.search));
 let fs=null,auth=null,unsubs=[];
 const DB={
  async add(c,o){const id=uid();return this.set(c,id,o).then(()=>id)},
  async set(c,id,o){
+  if(LOCAL)return LDB.set(c,id,o);
   if(DEMO){D[c][id]=JSON.parse(JSON.stringify(o));saveLocal();render();return id}
   await fs.collection(c).doc(id).set(o).catch(fail);return id},
  async upd(c,id,p){
+  if(LOCAL)return LDB.upd(c,id,p);
   if(DEMO){D[c][id]=Object.assign({},D[c][id],p);saveLocal();render();return}
   await fs.collection(c).doc(id).update(p).catch(fail)},
  async del(c,id){
+  if(LOCAL)return LDB.del(c,id);
   if(DEMO){delete D[c][id];saveLocal();render();return}
   await fs.collection(c).doc(id).delete().catch(fail)},
 };
@@ -585,8 +590,8 @@ VIEWS.ludia=()=>{
  ${[['Nástenka, úlohy, dokumenty, kontakty','✔','✔','✔','✔','✔'],['Vlastná dochádzka, hodiny, žiadosti','✔','✔','✔','✔','✔'],['Dochádzka a hodiny celého tímu','✔','✔','–','–','–'],['Schvaľovanie žiadostí a výkresov','✔','✔','–','–','–'],['Projekty a výkresy (úpravy)','✔','✔','✔','čítanie','čítanie'],['Dielňa, sklad, stroje (úpravy)','✔','✔','čítanie','✔','čítanie'],['Rozpočty a reporty','✔','✔ bez miezd','–','–','–'],['Sadzby a náklady práce','✔','–','–','–','–'],['Pozývanie ľudí','✔','✔','–','–','–'],['Zmena rolí, vypnutie prístupu','✔','–','–','–','–']].map(r=>`<tr>${r.map((c,i)=>i?`<td>${c}</td>`:`<td><b>${c}</b></td>`).join('')}</tr>`).join('')}</table></div></div>`;
  return {t:'Ľudia a prístupy',h,a:`<button class="btn p" data-a="invNew">+ Pozvať</button>`};
 };
-const portalUrl=()=>location.origin+location.pathname;
-const inviteText=i=>`Ahoj${i.name?' '+i.name.split(' ')[0]:''},\n\npozývam ťa do nášho firemného portálu ${(D.meta.company||{}).name||''}.\n\n1. Otvor ${portalUrl()}\n2. Klikni „Vytvoriť účet“ a zaregistruj sa s týmto e-mailom: ${i.id}\n3. Potvrď e-mail cez odkaz, ktorý ti príde, a prihlás sa.\n\nTvoja rola: ${ROLES[i.role]}.\nNa mobile si portál môžeš pridať na plochu (v menu prehliadača „Pridať na plochu“).\n\n${ME.name}`;
+const portalUrl=()=>window.FP_URL||location.origin+location.pathname;
+const inviteText=i=>`Ahoj${i.name?' '+i.name.split(' ')[0]:''},\n\npozývam ťa do nášho firemného portálu ${(D.meta.company||{}).name||''}.\n\n1. Otvor ${portalUrl()}\n${i.code?`2. Klikni „Mám pozvánku – vytvoriť účet“, zadaj e-mail ${i.id} a kód ${i.code}\n3. Zvoľ si heslo a prihlás sa. Portál funguje vo firemnej sieti.`:`2. Klikni „Vytvoriť účet“ a zaregistruj sa s týmto e-mailom: ${i.id}\n3. Potvrď e-mail cez odkaz, ktorý ti príde, a prihlás sa.`}\n\nTvoja rola: ${ROLES[i.role]}.\nNa mobile si portál môžeš pridať na plochu (v menu prehliadača „Pridať na plochu“).\n\n${ME.name}`;
 const inviteMail=i=>'mailto:'+encodeURIComponent(i.id)+'?subject='+encodeURIComponent('Pozvánka do firemného portálu')+'&body='+encodeURIComponent(inviteText(i));
 
 /* ---------- Nastavenia ---------- */
@@ -594,14 +599,15 @@ VIEWS.nastavenia=()=>{
  const co=D.meta.company||{};
  const h=`<div class="card"><h2>Firma</h2><div class="f" style="max-width:480px"><label>Názov firmy<input id="coN" value="${esc(co.name||'')}"></label><label>IČO<input id="coI" value="${esc(co.ico||'')}"></label><label>Adresa<input id="coA" value="${esc(co.address||'')}"></label><div><button class="btn p" data-a="coSave">Uložiť</button></div></div></div>
  <div class="card"><h2>Záloha dát</h2><p class="small mut">Stiahne všetky dáta, ktoré vidíš, ako súbor JSON. Odporúčam raz za mesiac.</p><button class="btn" data-a="backup">⬇ Stiahnuť zálohu</button></div>
- <div class="card"><h2>Režim</h2><p class="small">${DEMO?'Portál beží v <b>ukážkovom režime</b> – dáta sú len v tomto prehliadači. Po pripojení Firebase bude zdieľaný pre celú firmu.':'Portál je pripojený na Firebase (<b>'+esc(FB_CONFIG.projectId)+'</b>). Dáta sú zdieľané a chránené pravidlami podľa rolí.'}</p></div>`;
+ ${LOCAL?localSettingsCards():''}
+ <div class="card"><h2>Režim</h2><p class="small">${LOCAL?'Portál beží <b>na počítači vašej firmy</b>. Dáta sú uložené iba tam, nikde inde, a automaticky sa zálohujú.':DEMO?'Portál beží v <b>ukážkovom režime</b> – dáta sú len v tomto prehliadači. Po pripojení Firebase bude zdieľaný pre celú firmu.':'Portál je pripojený na Firebase (<b>'+esc(FB_CONFIG.projectId)+'</b>). Dáta sú zdieľané a chránené pravidlami podľa rolí.'}</p></div>`;
  return {t:'Nastavenia',h};
 };
 
 /* ================= Akcie ================= */
 const ACT={
  close:closeModal,
- logout:()=>auth.signOut().then(()=>location.reload()),
+ logout:()=>LOCAL?localLogout():auth.signOut().then(()=>location.reload()),
  print:()=>print(),
  goP:d=>go('projekt/'+d.id),
  profile:()=>form('Môj profil',[{k:'name',l:'Meno a priezvisko',req:1},{k:'phone',l:'Telefón',half:1},{k:'position',l:'Pozícia',half:1}],ME,o=>DB.upd('users',ME.id,o)),
@@ -650,7 +656,7 @@ const ACT={
  invNew:()=>form('Pozvať človeka',[{k:'email',l:'E-mail',t:'email',req:1},{k:'name',l:'Meno a priezvisko'},{k:'role',l:'Rola',t:'select',o:Object.entries(ROLES).filter(([k])=>k!=='majitel'||can.owner()),d:'zamestnanec'}],{},async o=>{const e=o.email.toLowerCase();if(L('users').find(u=>(u.email||'').toLowerCase()===e)){toast('Tento človek už prístup má');throw 0}
    const inv={role:o.role,name:o.name,invitedBy:ME.id,invitedByName:ME.name,at:Date.now(),used:false};
    if(DEMO){await DB.set('invites',e,inv)}else{await DB.set('invites',e,inv)}
-   setTimeout(()=>{const i=Object.assign({id:e},inv);modal(`<h3>Pozvánka pripravená ✔</h3><p class="small">Pošli ${esc(e)} tento text:</p><textarea class="inp" style="min-height:200px" readonly>${esc(inviteText(i))}</textarea><div class="row" style="margin-top:10px"><a class="btn p" href="${esc(inviteMail(i))}">✉ Otvoriť v e-maile</a><button class="btn" data-a="invCopy" data-id="${esc(e)}">Kopírovať</button><button class="btn" data-a="close">Hotovo</button></div>`)},50)}),
+   setTimeout(()=>{const i=G('invites',e)||Object.assign({id:e},inv);modal(`<h3>Pozvánka pripravená ✔</h3><p class="small">Pošli ${esc(e)} tento text:</p><textarea class="inp" style="min-height:200px" readonly>${esc(inviteText(i))}</textarea><div class="row" style="margin-top:10px"><a class="btn p" href="${esc(inviteMail(i))}">✉ Otvoriť v e-maile</a><button class="btn" data-a="invCopy" data-id="${esc(e)}">Kopírovať</button><button class="btn" data-a="close">Hotovo</button></div>`)},50)}),
  invCopy:d=>{const i=G('invites',d.id);navigator.clipboard.writeText(inviteText(i)).then(()=>toast('Skopírované'))},
  invDel:d=>DB.del('invites',d.id),
  setRate:d=>form('Hodinová sadzba – '+uname(d.id),[{k:'rate',l:'Náklad firmy €/h (mzda + odvody)',t:'number'}],D.rates[d.id]||{},o=>DB.set('rates',d.id,{rate:o.rate||0})),
@@ -1048,15 +1054,16 @@ async function afterAuth(user){
  try{await ref.set(me);await inv.ref.update({used:true,usedBy:user.uid}).catch(()=>{});enter(Object.assign({id:user.uid},me));toast('Vitaj v portáli!')}catch(x){toast('Chyba: '+x.message)}
 }
 function enter(me){
- if(me.active===false){authScreen(`<p>Tvoj prístup bol vypnutý. Ak ide o omyl, ozvi sa vedúcemu.</p><button class="btn" id="vo">Odhlásiť</button>`);$('#vo').onclick=()=>auth.signOut();return}
+ if(me.active===false){authScreen(`<p>Tvoj prístup bol vypnutý. Ak ide o omyl, ozvi sa vedúcemu.</p><button class="btn" id="vo">Odhlásiť</button>`);$('#vo').onclick=()=>LOCAL?localLogout():auth.signOut();return}
  ME=me;$('#auth').style.display='none';$('#app').style.display='flex';
  ROUTE=(location.hash.replace(/^#\/?/,'')||'nastenka').split('/');
- if(!DEMO)subscribeAll();renderApp();
+ if(LOCAL)localSubscribe();else if(!DEMO)subscribeAll();renderApp();
 }
 
 /* ================= Štart ================= */
 function loadScript(s){return new Promise((ok,ko)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=ko;document.head.appendChild(e)})}
 async function start(){
+ if(LOCAL)return localStart();
  if(DEMO){
   try{const s=JSON.parse(localStorage.getItem('fp_data')||'null');if(s&&s.users&&Object.keys(s.users).length){COLS.forEach(c=>D[c]=s[c]||{})}else seed()}catch(e){seed()}
   const du=localStorage.getItem('fp_demo_user');enter(G('users',du)||G('users','u1')||L('users')[0]);return;
