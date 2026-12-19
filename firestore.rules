@@ -149,6 +149,11 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.uid);
     }
     match /invoices/{id} { allow read, write: if mgmt(); }
+    match /diary/{id} {
+      allow read: if active();
+      allow create: if active() && willBeMine() && request.resource.data.photos.size() <= 3;
+      allow update, delete: if mgmt() || (active() && mine());
+    }
 
     // ---- Iba majiteľ: hodinové sadzby ----
     match /rates/{uid} { allow read, write: if owner(); }
