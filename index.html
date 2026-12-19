@@ -1518,6 +1518,7 @@ async function konfSupImport(){let n=0,u=0;
   n++}
  toast(`Dodávatelia z konfigurátora: ${n} nových${u?', '+u+' doplnených':''}`);render()}
 ACT.konfSup=konfSupImport;
+const _konV=VIEWS.kontakty;VIEWS.kontakty=()=>{const r=_konV();if((ROUTE[1]||'externe')==='externe'&&!L('contacts').length&&(can.crm()||can.shop()))r.h=`<div class="card" style="border-left:4px solid var(--pri,#2f6fb3)"><h2>Kontakty sú zatiaľ prázdne</h2><p class="small">Jedným klikom sem uložím ${KSUP.length} dodávateľov z konfigurátora (${KSUP.slice(0,5).map(s=>esc(s.n)).join(', ')}…) s webom, e-mailom a telefónom. Ďalšie kontakty pridáš tlačidlom „+ Kontakt“ alebo hromadne cez Import CSV (napr. export z Gmailu alebo Excelu).</p><button class="btn p" data-a="konfSup">Uložiť dodávateľov z konfigurátora</button></div>`+r.h;return r};
 const _konfV=VIEWS.konfigurator;VIEWS.konfigurator=()=>{const r=_konfV();if(ROUTE[1]==='prevziat'){const have=konfSup().filter(s=>L('companies').some(c=>norm(c.name)===norm(s.n))).length;
  r.h+=`<div class="card"><h2>🚚 Dodávatelia z konfigurátora</h2><p class="small">Konfigurátor pozná ${konfSup().length} dodávateľov (${konfSup().map(s=>esc(s.n)).join(', ')}). ${have?have+' z nich už v portáli je.':''} Uložia sa do <b>Dodávatelia a nákup</b> aj do <b>Kontaktov</b> s webom, e-mailom, telefónom a poznámkou, čo dodávajú.</p>${can.crm()||can.shop()?`<button class="btn p" data-a="konfSup">Uložiť dodávateľov do portálu</button>`:''}</div>`}return r};
 
