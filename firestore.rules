@@ -1,0 +1,121 @@
+rules_version = '2';
+// Pravidlá prístupov pre Firemný portál.
+// Vlož do Firebase konzoly: Firestore Database → Rules → zmaž všetko → vlož tento text → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+    function uref() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(uref()).data; }
+    function active() {
+      return signed() && exists(uref()) && me().active != false
+        && me().role in ['majitel', 'manazer', 'architekt', 'dielna', 'zamestnanec'];
+    }
+    function hasRole(list) { return active() && me().role in list; }
+    function owner() { return hasRole(['majitel']); }
+    function mgmt() { return hasRole(['majitel', 'manazer']); }
+    function proj() { return hasRole(['majitel', 'manazer', 'architekt']); }
+    function shop() { return hasRole(['majitel', 'manazer', 'dielna']); }
+    function mine() { return resource.data.uid == request.auth.uid; }
+    function willBeMine() { return request.resource.data.uid == request.auth.uid; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function setupPath() { return /databases/$(database)/documents/meta/setup; }
+    function invPath() { return /databases/$(database)/documents/invites/$(myEmail()); }
+
+    // ---- Firma a prvé spustenie ----
+    match /meta/setup {
+      allow read: if signed();
+      // Prvý človek, ktorý založí portál, sa stane majiteľom (v jednej dávke s users/{uid}).
+      allow create: if signed() && !exists(setupPath())
+        && getAfter(uref()).data.role == 'majitel';
+    }
+    match /meta/company {
+      allow read: if active();
+      allow create: if signed() && !exists(setupPath()) && existsAfter(setupPath());
+      allow update: if owner();
+    }
+
+    // ---- Používatelia ----
+    match /users/{uid} {
+      allow read: if active() || (signed() && request.auth.uid == uid);
+      allow create: if signed() && request.auth.uid == uid && request.resource.data.active == true && (
+        // majiteľ pri založení portálu
+        (request.resource.data.role == 'majitel' && !exists(setupPath()) && existsAfter(setupPath()))
+        ||
+        // pozvaný človek s overeným e-mailom dostane presne rolu z pozvánky
+        (request.auth.token.email_verified == true && exists(invPath())
+          && get(invPath()).data.get('used', false) != true
+          && request.resource.data.role == get(invPath()).data.role
+          && request.resource.data.email == myEmail())
+      );
+      // Rolu a zapnutie prístupu mení iba majiteľ; každý si môže upraviť svoj profil.
+      allow update: if owner()
+        || (active() && request.auth.uid == uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'active', 'email']));
+      allow delete: if owner();
+    }
+
+    // ---- Pozvánky (ID dokumentu = e-mail malými písmenami) ----
+    match /invites/{email} {
+      allow get: if mgmt() || (signed() && myEmail() == email);
+      allow list: if mgmt();
+      allow create, update: if mgmt() && (request.resource.data.role != 'majitel' || owner());
+      allow update: if signed() && myEmail() == email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy']);
+      allow delete: if mgmt();
+    }
+
+    // ---- Spoločné moduly ----
+    match /announcements/{id} { allow read: if active(); allow write: if mgmt(); }
+    match /documents/{id}     { allow read: if active(); allow write: if mgmt(); }
+    match /contacts/{id}      { allow read: if active(); allow write: if proj(); }
+    match /projects/{id} {
+      allow read: if active();
+      allow create, update: if proj();
+      allow delete: if mgmt();
+    }
+    match /drawings/{id} {
+      allow read: if active();
+      // Architekt nemôže sám schváliť výkres.
+      allow create, update: if mgmt() || (proj() && request.resource.data.status != 'schvalene');
+      allow delete: if proj();
+    }
+    match /tasks/{id} {
+      allow read, create, update: if active();
+      allow delete: if mgmt() || (active() && resource.data.createdBy == request.auth.uid);
+    }
+    match /workorders/{id} { allow read: if active(); allow write: if shop(); }
+    match /inventory/{id}  { allow read: if active(); allow write: if shop(); }
+    match /stockmoves/{id} { allow read: if active(); allow create: if shop(); allow update, delete: if mgmt(); }
+    match /machines/{id} {
+      allow read: if active();
+      allow write: if shop();
+    }
+
+    // ---- Osobné záznamy: každý vidí svoje, vedenie všetky ----
+    match /attendance/{id} {
+      allow read: if mgmt() || (active() && mine());
+      allow create: if mgmt() || (active() && willBeMine());
+      allow update: if mgmt() || (active() && mine() && willBeMine());
+      allow delete: if mgmt() || (active() && mine());
+    }
+    match /timelogs/{id} {
+      allow read: if mgmt() || (active() && mine());
+      allow create: if mgmt() || (active() && willBeMine());
+      allow update: if mgmt() || (active() && mine() && willBeMine());
+      allow delete: if mgmt() || (active() && mine());
+    }
+    match /requests/{id} {
+      allow read: if mgmt() || (active() && mine());
+      allow create: if active() && willBeMine() && request.resource.data.status == 'caka';
+      // Schvaľuje vedenie; manažér nemôže schváliť sám sebe (to robí majiteľ).
+      allow update: if owner()
+        || (mgmt() && !mine())
+        || (active() && mine() && resource.data.status == 'caka' && request.resource.data.status == 'caka' && willBeMine());
+      allow delete: if mgmt() || (active() && mine() && resource.data.status == 'caka');
+    }
+
+    // ---- Iba majiteľ: hodinové sadzby ----
+    match /rates/{uid} { allow read, write: if owner(); }
+  }
+}
