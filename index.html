@@ -1691,23 +1691,28 @@ ACT.montNewP=d=>{const p=G('projects',d.p)||{};montForm({status:'plan',from:toda
 
 /* ================= Stav – ľudia bez prístupu ================= */
 function staffForm(x){const isNew=!x.id;
- form(isNew?'Nový človek bez prístupu':x.name,[{k:'name',l:'Meno a priezvisko',req:1},{k:'kind',l:'Zaradenie',t:'select',o:Object.entries(STK),half:1},{k:'position',l:'Pozícia / profesia',half:1,ph:'montážnik, stolár…'},{k:'crewId',l:'Montážna firma / partia',t:'select',o:[['','—'],...L('crews').filter(c=>c.active!==false).map(c=>[c.id,c.name])],half:1},{k:'phone',l:'Telefón',half:1},{k:'start',l:'Nástup',t:'date',half:1},{k:'active',l:'Aktívny (v stave)',t:'check',half:1},{k:'note',l:'Poznámka (preukazy, školenia, veľkosť oblečenia…)',t:'textarea'}],x,async o=>{
-  if(isNew){const id='st_'+Math.random().toString(36).slice(2,10);await DB.set('staff',id,Object.assign(o,{at:Date.now(),by:ME.id}))}else await DB.upd('staff',x.id,o)},isNew?'':delBtn('staff',x.id));
- if(!isNew)bindDel('staff',x.id)}
+ form(isNew?'Nový človek bez prístupu':x.name,[{k:'name',l:'Meno a priezvisko',req:1},{k:'kind',l:'Zaradenie',t:'select',o:Object.entries(STK),half:1},{k:'position',l:'Pozícia / profesia',half:1,ph:'montážnik, stolár…'},{k:'crewId',l:'Montážna firma / partia',t:'select',o:[['','—'],...L('crews').filter(c=>c.active!==false).map(c=>[c.id,c.name])],half:1},{k:'phone',l:'Telefón',half:1},{k:'start',l:'Nástup',t:'date',half:1},{k:'active',l:'Aktívny (v stave)',t:'check',half:1},{k:'note',l:'Poznámka (preukazy, školenia, veľkosť oblečenia…)',t:'textarea'},...(can.owner()?PAYF:[])],Object.assign({},x,payVals(x.id)),async o=>{
+  const pay=payPick(o);
+  if(isNew){const id='st_'+Math.random().toString(36).slice(2,10);await DB.set('staff',id,Object.assign(o,{at:Date.now(),by:ME.id}));if(pay)await savePay(id,pay)}else{await DB.upd('staff',x.id,o);if(pay)await savePay(x.id,pay)}},isNew?'':delBtn('staff',x.id));
+ if(!isNew)bindDel('staff',x.id);const pt=$('#f_p_taxa');if(pt)pt.closest('.two').insertAdjacentHTML('beforebegin','<h3 style="margin:10px 0 0">💶 Taxa a plat <span class="small mut">(vidí len majiteľ)</span></h3>');if(can.owner()&&!isNew)$('#mform').insertAdjacentHTML('beforeend',payHistHtml(x.id))}
 Object.assign(ACT,{staffNew:()=>staffForm({kind:'montaznik',active:true,start:today()}),staffEdit:d=>staffForm(G('staff',d.id))});
 const crewPplAll=()=>L('crews').filter(c=>c.active!==false).flatMap(c=>crewPpl(c));
 const crewPpl=c=>{const a=splitP(c&&c.people);if(c&&c.id)L('staff').filter(x=>x.active!==false&&x.crewId===c.id).forEach(x=>{if(!a.includes(x.name))a.push(x.name)});return a};
 
 /* ================= Taxa a história platu (len majiteľ) ================= */
-function payCells(id){const r=D.rates[id]||{},h=(r.hist||[]).slice().sort((a,b)=>(b.d||'').localeCompare(a.d||''))[0];
+function payCells(id){const r=D.rates[id]||{},h=(r.hist||[]).map((x,i)=>Object.assign({_i:i},x)).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b._i-a._i)[0];
  return `<td class="num"><a href="#" data-a="setRate" data-id="${esc(id)}">${r.taxa?num(r.taxa,2):'nastaviť'}</a></td><td class="num"><a href="#" data-a="setRate" data-id="${esc(id)}">${r.rate?num(r.rate,2):'—'}</a></td><td class="small" style="max-width:240px">${h?`<span class="mut">${fdate(h.d)}:</span> ${h.from!=null&&h.from!==''?num(h.from,2)+' → ':''}${num(h.to,2)} €${h.note?' · '+esc(h.note):''}`:''}${r.note?`<div class="mut">${esc(r.note)}</div>`:''}</td>`}
-function payForm(id){const r=D.rates[id]||{},hist=(r.hist||[]).slice().sort((a,b)=>(b.d||'').localeCompare(a.d||''));
- form('Taxa a plat – '+uname(id),[{k:'taxa',l:'Taxa – hodinová mzda €/h (hrubá)',t:'number',half:1},{k:'rate',l:'Náklad firmy €/h (mzda + odvody, pre reporty)',t:'number',half:1},{k:'chd',l:'Dátum zmeny taxy',t:'date',half:1,d:today()},{k:'chn',l:'Dôvod zmeny (napr. zvýšenie po skúšobnej dobe)',half:1},{k:'note',l:'Poznámka k platu (dohody, prémie, ďalšie zvýšenie…)',t:'textarea'}],Object.assign({},r,{chd:today(),chn:''}),async o=>{
-  const h=(r.hist||[]).slice();const nt=o.taxa===''||o.taxa==null?null:Number(o.taxa),ot=r.taxa==null||r.taxa===''?null:Number(r.taxa);
+const PAYF=[{k:'p_taxa',l:'Taxa – hodinová mzda €/h (hrubá)',t:'number',half:1},{k:'p_rate',l:'Náklad firmy €/h (mzda + odvody, pre reporty)',t:'number',half:1},{k:'p_chd',l:'Dátum zmeny taxy',t:'date',half:1},{k:'p_chn',l:'Dôvod zmeny (napr. zvýšenie po skúšobnej dobe)',half:1},{k:'p_note',l:'Poznámka k platu (dohody, prémie, plánované zvýšenie…)',t:'textarea'}];
+const payVals=id=>{const r=D.rates[id]||{};return {p_taxa:r.taxa??'',p_rate:r.rate||'',p_chd:today(),p_chn:'',p_note:r.note||''}};
+function payPick(o){if(!can.owner()||!('p_taxa' in o)){Object.keys(o).filter(k=>k.startsWith('p_')).forEach(k=>delete o[k]);return null}const p={taxa:o.p_taxa,rate:o.p_rate,chd:o.p_chd,chn:o.p_chn,note:o.p_note};Object.keys(o).filter(k=>k.startsWith('p_')).forEach(k=>delete o[k]);return p}
+async function savePay(id,o){const r=D.rates[id]||{};const h=(r.hist||[]).slice();const nt=o.taxa===''||o.taxa==null?null:Number(o.taxa),ot=r.taxa==null||r.taxa===''?null:Number(r.taxa);
   if(nt!=null&&nt!==ot)h.push({d:o.chd||today(),from:ot,to:nt,note:o.chn||'',by:ME.id});
-  await DB.set('rates',id,{rate:Number(o.rate)||0,taxa:nt,note:o.note||'',hist:h})},'');
- const ht=`<div class="card" style="margin:10px 0 0;padding:10px"><h3 style="margin:0 0 6px">História zmien platu</h3>${hist.length?`<div class="tw"><table class="small"><tr><th>Dátum</th><th class="num">Z</th><th class="num">Na</th><th>Dôvod</th><th></th></tr>${hist.map(x=>`<tr><td>${fdate(x.d)}</td><td class="num">${x.from!=null&&x.from!==''?num(x.from,2):'—'}</td><td class="num"><b>${num(x.to,2)}</b></td><td>${esc(x.note||'')}</td><td><a href="#" class="small" data-a="payHistDel" data-id="${esc(id)}" data-d="${esc(x.d)}" data-t="${esc(x.to)}">zmazať</a></td></tr>`).join('')}</table></div>`:'<div class="small mut">Zatiaľ žiadne zmeny. Keď zmeníš taxu, zmena sa sem zapíše s dátumom a dôvodom.</div>'}</div>`;
- $('#mform').insertAdjacentHTML('beforeend',ht)}
+  await DB.set('rates',id,{rate:Number(o.rate)||0,taxa:nt,note:o.note||'',hist:h})}
+function payForm(id){
+ form('Taxa a plat – '+uname(id),PAYF,payVals(id),async o=>{await savePay(id,payPick(o))},'');
+ $('#mform').insertAdjacentHTML('beforeend',payHistHtml(id))}
+function payHistHtml(id){const r=D.rates[id]||{},hist=(r.hist||[]).map((x,i)=>Object.assign({_i:i},x)).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b._i-a._i);
+ return `<div class="card" style="margin:10px 0 0;padding:10px"><h3 style="margin:0 0 6px">História zmien platu</h3>${hist.length?`<div class="tw"><table class="small"><tr><th>Dátum</th><th class="num">Z</th><th class="num">Na</th><th>Dôvod</th><th></th></tr>${hist.map(x=>`<tr><td>${fdate(x.d)}</td><td class="num">${x.from!=null&&x.from!==''?num(x.from,2):'—'}</td><td class="num"><b>${num(x.to,2)}</b></td><td>${esc(x.note||'')}</td><td><a href="#" class="small" data-a="payHistDel" data-id="${esc(id)}" data-d="${esc(x.d)}" data-t="${esc(x.to)}">zmazať</a></td></tr>`).join('')}</table></div>`:'<div class="small mut">Zatiaľ žiadne zmeny. Keď zmeníš taxu, zmena sa sem zapíše s dátumom a dôvodom.</div>'}</div>`}
 Object.assign(ACT,{payHistDel:async d=>{const r=D.rates[d.id]||{};const i=(r.hist||[]).findIndex(x=>x.d===d.d&&String(x.to)===String(d.t));if(i<0||!confirm('Zmazať tento záznam z histórie?'))return;const h=r.hist.slice();h.splice(i,1);await DB.set('rates',d.id,Object.assign({},r,{hist:h}));payForm(d.id)}});
 /* ================= Ukážkové dáta ================= */
 function seed(){
