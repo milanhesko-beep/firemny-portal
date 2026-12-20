@@ -31,6 +31,8 @@ button,input,select,textarea{font:inherit}
 .cd.out{opacity:.45}.cd.tod{border-color:var(--pri2);box-shadow:inset 0 0 0 1px var(--pri2)}
 .cd .dn{font-size:12px;font-weight:700;color:var(--mut)}
 .ce{display:block;font-size:11.5px;line-height:1.3;padding:1px 4px;margin-top:2px;border-radius:4px;background:var(--soft);color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cep{font-size:10.5px;line-height:1.3;padding:0 4px 1px 6px;border-left:3px solid;margin:0 0 2px 2px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cep.f{white-space:normal;font-size:12px}.ce.cm{font-weight:600}
+.cal.wk .cd{min-height:220px}.wkd{display:none}@media(max-width:860px){.cal.wk{grid-template-columns:1fr}.cal.wk .ch{display:none}.cal.wk .cd{min-height:0}.wkd{display:block}}.cal.wk .ce{font-size:12.5px;white-space:normal}.cal .ch{position:sticky;top:0}a.dn{text-decoration:none;display:block}a.dn:hover{color:var(--pri2)}
 .ce.bad{background:#f8dcd9}.ce.warn{background:#fbeccc}.ce.info{background:#dce9f8}
 @media(max-width:860px){.cd{min-height:64px}.ce{font-size:10px}}
 #side nav a .n{margin-left:auto;background:#e0533f;color:#fff;border-radius:10px;font-size:11px;padding:0 6px}
@@ -929,17 +931,39 @@ function calEvents(){
  L('requests').filter(r=>r.status==='schvalene'&&['dovolenka','pn','nahradne','homeoffice'].includes(r.type)&&r.from).forEach(r=>{for(let d=r.from;d<=(r.to||r.from);d=dstr(new Date(d+'T00:00').getTime()+864e5+3600e3))add(d,'🏖️',r.name+' – '+lbl(RTYPES,r.type),'#/ziadosti/'+(can.mgmt()?'vsetky':'moje'),'')});
  return ev;
 }
+const ceHtml=(e,full)=>e.color?`<a class="ce cm" href="#" data-a="montEdit" data-id="${esc(e.mid)}" title="${esc(e.txt+(e.ppl&&e.ppl.length?' | '+e.ppl.join(', '):''))}" style="background:${esc(e.color)};color:${cfg(e.color)}">${e.ico} ${esc(e.txt)}</a>${e.ppl&&e.ppl.length?`<div class="cep${full?' f':''}" style="border-color:${esc(e.color)}">👷 ${esc(e.ppl.join(', '))}</div>`:''}`:`<a class="ce ${e.cls}" href="${e.href}" title="${esc(e.txt)}">${e.ico} ${esc(e.txt)}</a>`;
 VIEWS.kalendar=()=>{
- const m=ROUTE[1]||month(),[y,mo]=m.split('-').map(Number);
- const first=new Date(y,mo-1,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
  const ev=calEvents(),by={};ev.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
- const prev=dstr(new Date(y,mo-2,1)).slice(0,7),next=dstr(new Date(y,mo,1)).slice(0,7);
- let cells='';for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const ds=dstr(d),es=by[ds]||[];
-  cells+=`<div class="cd ${d.getMonth()!==mo-1?'out':''} ${ds===today()?'tod':''}"><div class="dn">${d.getDate()}</div>${es.slice(0,4).map(e=>`<a class="ce ${e.cls}" href="${e.href}" title="${esc(e.txt)}">${e.ico} ${esc(e.txt)}</a>`).join('')}${es.length>4?`<a href="#" class="small" data-a="calDay" data-d="${ds}">+${es.length-4} ďalšie</a>`:''}</div>`}
+ Object.values(by).forEach(l=>l.sort((x,y)=>(!!y.color)-(!!x.color)));
+ const wk=ROUTE[1]==='t';
+ const DN=['Po','Ut','St','Št','Pi','So','Ne'];
+ let h,title;
+ if(wk){
+  const base=ROUTE[2]?new Date(ROUTE[2]+'T12:00'):new Date();const st=new Date(base);st.setDate(base.getDate()-((base.getDay()+6)%7));st.setHours(12,0,0,0);
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(st);d.setDate(st.getDate()+i);return d});
+  const prev=new Date(st);prev.setDate(st.getDate()-7);const next=new Date(st);next.setDate(st.getDate()+7);
+  const wn=(d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const dn=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-dn);const y1=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y1)/864e5+1)/7)})(st);
+  title=`${wn}. týždeň · ${fdate(dstr(days[0]))} – ${fdate(dstr(days[6]))}`;
+  // kto je kde tento týždeň
+  const ms=L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)&&mFrom(m)<=dstr(days[6])&&mTo(m)>=dstr(days[0]));
+  const who={};ms.forEach(m=>{const c=crewOf(mCrew(m));mPeople(m).forEach(n=>{(who[n]=who[n]||[]).push({c,m})})});
+  const busy=Object.keys(who).sort((x,y)=>x.localeCompare(y));
+  const free=team().filter(u=>u.staff&&u.kind==='montaznik'||crewPplAll().includes(u.name)).map(u=>u.name).filter(n=>!who[n]);
+  h=`<div class="row" style="margin-bottom:10px"><a class="btn s" href="#/kalendar/t/${dstr(prev)}">◀</a><b style="min-width:220px;text-align:center">${title}</b><a class="btn s" href="#/kalendar/t/${dstr(next)}">▶</a><a class="btn s" href="#/kalendar/t">Tento týždeň</a><span style="flex:1"></span><div class="tabs" style="margin:0"><a href="#/kalendar/${dstr(st).slice(0,7)}">Mesiac</a><a class="on" href="#/kalendar/t/${dstr(st)}">Týždeň</a></div></div>
+  <div class="cal wk">${days.map((d,i)=>{const ds=dstr(d);return `<div class="ch">${DN[i]} ${d.getDate()}. ${d.getMonth()+1}.</div>`}).join('')}${days.map((d,i)=>{const ds=dstr(d),es=by[ds]||[];return `<div class="cd ${ds===today()?'tod':''}"><div class="dn wkd">${DN[i]} ${d.getDate()}. ${d.getMonth()+1}.</div>${es.map(e=>ceHtml(e,true)).join('')||'<div class="small mut" style="padding:4px">—</div>'}</div>`}).join('')}</div>
+  <div class="card" style="margin-top:16px"><h2>👷 Kto je kde tento týždeň</h2>${busy.length?`<div class="tw"><table><tr><th>Meno</th><th>Firma / partia</th><th>Stavba</th><th>Termín</th><th>Ubytovanie</th></tr>${busy.map(n=>who[n].map((x,j)=>`<tr class="cl" data-a="montEdit" data-id="${x.m.id}"><td>${j?'':`<b>${esc(n)}</b>`}</td><td>${cpill(x.c)}</td><td>${esc(x.m.site||pname(x.m.projectId)||'')}${x.m.address?`<div class="small mut">${esc(x.m.address)}</div>`:''}</td><td class="small">${fdate(mFrom(x.m))} – ${fdate(mTo(x.m))}</td><td class="small">${esc(x.m.lodging||'')}</td></tr>`).join('')).join('')}</table></div>`:'<div class="empty small">Tento týždeň nie je nikto na montáži.</div>'}${free.length?`<p class="small mut" style="margin-bottom:0">Voľní montážnici: ${esc(free.join(', '))}</p>`:''}</div>`;
+ }else{
+  const m=ROUTE[1]||month(),[y,mo]=m.split('-').map(Number);
+  const first=new Date(y,mo-1,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
+  const prev=dstr(new Date(y,mo-2,1)).slice(0,7),next=dstr(new Date(y,mo,1)).slice(0,7);
+  let cells='';for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const ds=dstr(d),es=by[ds]||[];
+   cells+=`<div class="cd ${d.getMonth()!==mo-1?'out':''} ${ds===today()?'tod':''}"><a class="dn" href="#/kalendar/t/${ds}" title="Zobraziť týždeň">${d.getDate()}</a>${es.slice(0,4).map(e=>ceHtml(e,false)).join('')}${es.length>4?`<a href="#" class="small" data-a="calDay" data-d="${ds}">+${es.length-4} ďalšie</a>`:''}</div>`}
+  const ref=(ROUTE[1]?m+'-01':today());
+  h=`<div class="row" style="margin-bottom:10px"><a class="btn s" href="#/kalendar/${prev}">◀</a><b style="min-width:150px;text-align:center">${first.toLocaleDateString('sk-SK',{month:'long',year:'numeric'})}</b><a class="btn s" href="#/kalendar/${next}">▶</a><a class="btn s" href="#/kalendar">Dnes</a><span style="flex:1"></span><div class="tabs" style="margin:0"><a class="on" href="#/kalendar/${m}">Mesiac</a><a href="#/kalendar/t/${ref}">Týždeň</a></div></div>
+  <div class="cal">${DN.map(d=>`<div class="ch">${d}</div>`).join('')}${cells}</div>`;
+ }
  const upcoming=ev.filter(e=>e.date>=today()&&e.date<=dstr(Date.now()+14*864e5)).sort((a,b)=>a.date.localeCompare(b.date));
- const h=`<div class="row" style="margin-bottom:10px"><a class="btn s" href="#/kalendar/${prev}">◀</a><b style="min-width:150px;text-align:center">${first.toLocaleDateString('sk-SK',{month:'long',year:'numeric'})}</b><a class="btn s" href="#/kalendar/${next}">▶</a><a class="btn s" href="#/kalendar">Dnes</a></div>
- <div class="cal">${['Po','Ut','St','Št','Pi','So','Ne'].map(d=>`<div class="ch">${d}</div>`).join('')}${cells}</div>
- <div class="card" style="margin-top:16px"><h2>Najbližších 14 dní</h2>${upcoming.length?`<div class="list">${upcoming.map(e=>`<div class="row"><span class="b" style="min-width:86px">${fdate(e.date)}</span><a href="${e.href}">${e.ico} ${esc(e.txt)}</a></div>`).join('')}</div>`:'<div class="empty">Nič naplánované.</div>'}</div>`;
+ h+=`<div class="card" style="margin-top:16px"><h2>Najbližších 14 dní</h2>${upcoming.length?`<div class="list">${upcoming.map(e=>`<div class="row"><span class="b" style="min-width:86px">${fdate(e.date)}</span>${e.color?`<a href="#" data-a="montEdit" data-id="${esc(e.mid)}"><span class="cpill sm" style="background:${esc(e.color)};color:${cfg(e.color)}">${esc(e.crew)}</span> ${esc(e.site)}</a>${e.ppl&&e.ppl.length?`<span class="small mut">👷 ${esc(e.ppl.join(', '))}</span>`:''}`:`<a href="${e.href}">${e.ico} ${esc(e.txt)}</a>`}</div>`).join('')}</div>`:'<div class="empty">Nič naplánované.</div>'}</div>`;
  return {t:'Kalendár firmy',h};
 };
 
@@ -1002,7 +1026,7 @@ Object.assign(ACT,{
  goalNew:()=>goalForm({owner:ME.id,status:'prebieha'}),goalEdit:d=>goalForm(G('goals',d.id)),
  invoNew:d=>invoForm({dir:d.dir||'vydana',companyId:d.c||''}),invoEdit:d=>invoForm(G('invoices',d.id)),
  invoPaid:d=>DB.upd('invoices',d.id,{paid:today()}).then(()=>toast('Označené ako uhradené')),
- calDay:d=>{const es=calEvents().filter(e=>e.date===d.d);modal(`<h3>${fdate(d.d)}</h3><div class="list">${es.map(e=>`<div><a href="${e.href}" data-a="close">${e.ico} ${esc(e.txt)}</a></div>`).join('')}</div><button class="btn" data-a="close" style="margin-top:10px">Zavrieť</button>`)},
+ calDay:d=>{const es=calEvents().filter(e=>e.date===d.d);modal(`<h3>${fdate(d.d)} <a class="btn s" href="#/kalendar/t/${d.d}">Zobraziť týždeň</a></h3><div class="list">${es.map(e=>e.color?`<div>${ceHtml(e,true)}</div>`:`<div><a href="${e.href}" data-a="close">${e.ico} ${esc(e.txt)}</a></div>`).join('')}</div><button class="btn" data-a="close" style="margin-top:10px">Zavrieť</button>`)},
 });
 Object.assign(CH,{
  of:el=>{VIEWS.of=el.value;render()},af:el=>{VIEWS.af=el.value;render()},gf:el=>{VIEWS.gf=el.value;render()},ff:el=>{VIEWS.ff=el.value;render()},
@@ -1643,7 +1667,7 @@ Object.assign(CH,{my:el=>{VIEWS.my=el.value;render()},mz:el=>{VIEWS.mz=el.value;
 {const i=NAV.findIndex(n=>n.id==='projekty');NAV.splice(i+1,0,{id:'montaze',i:'🏗️',l:'Plánovanie montáží'})}
 const _n5=VIEWS.nastenka0;VIEWS.nastenka0=()=>{const r=_n5();const wk=dstr(Date.now()+7*864e5);const up=L('montaze').filter(m=>m.status!=='zrusene'&&mTo(m)>=today()&&mFrom(m)<=wk).sort((a,b)=>mFrom(a).localeCompare(mFrom(b)));
  if(up.length){const add=`<div class="card"><h2>🏗️ Montáže tento týždeň</h2><div class="list">${up.slice(0,8).map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}">${cpill(c)} · ${esc(m.site||pname(m.projectId)||'')} · ${fdate(mFrom(m))} – ${fdate(mTo(m))}${m.lodging?' · 🛏️ '+esc(m.lodging):''}</div>`}).join('')}</div><a href="#/montaze" class="small">diár montáží →</a></div>`;const ix=r.h.lastIndexOf('</div>');r.h=r.h.slice(0,ix)+add+r.h.slice(ix)}return r};
-const _cal5=calEvents;calEvents=function(){const ev=_cal5();L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)).forEach(m=>{const c=crewOf(mCrew(m));for(let d=mFrom(m),n=0;d<=mTo(m)&&n<120;d=dstr(new Date(d+'T00:00').getTime()+864e5+3600e3),n++)ev.push({date:d,ico:'🏗️',txt:c.name+': '+(m.site||pname(m.projectId)||''),href:'#/montaze',cls:''})});return ev};
+const _cal5=calEvents;calEvents=function(){const ev=_cal5();L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)).forEach(m=>{const c=crewOf(mCrew(m));for(let d=mFrom(m),n=0;d<=mTo(m)&&n<120;d=dstr(new Date(d+'T00:00').getTime()+864e5+3600e3),n++)ev.push({date:d,ico:'🏗️',txt:c.name+': '+(m.site||pname(m.projectId)||''),href:'#/montaze',cls:'',color:c.color||'#999',crew:c.name,site:m.site||pname(m.projectId)||'',ppl:mPeople(m),mid:m.id})});return ev};
 const _si5=searchIndex;searchIndex=function(){const r=_si5();L('montaze').forEach(m=>r.push({ico:'🏗️',title:m.site||pname(m.projectId)||'Montáž',sub:[crewOf(mCrew(m)).name,fdate(mFrom(m))+' – '+fdate(mTo(m)),m.lodging].filter(Boolean).join(' · '),href:null,act:'montEdit',id:m.id}));L('crews').forEach(c=>r.push({ico:'👷',title:c.name,sub:c.people||'',href:'#/montaze/firmy'}));return r};
 // projekt: montáže v prehľade
 const _pj5=VIEWS.projekt;VIEWS.projekt=()=>{const r=_pj5();const p=G('projects',ROUTE[1]);if(p&&(ROUTE[2]||'prehlad')==='prehlad'){const ms=L('montaze').filter(m=>m.projectId===p.id).sort((a,b)=>(mFrom(a)||'').localeCompare(mFrom(b)||''));r.h+=`<div class="card"><h2>🏗️ Montáže<span class="sp"></span>${can_m()?`<button class="btn s" data-a="montNewP" data-p="${p.id}">+ Naplánovať montáž</button>`:''}</h2>${ms.length?`<div class="list">${ms.map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}">${cpill(c)} · ${fdate(mFrom(m))} – ${fdate(mTo(m))} ${badge(...(MSTAT2[m.status||'plan']||['','']))}${m.lodging?`<div class="small">🛏️ ${esc(m.lodging)}</div>`:''}</div>`}).join('')}</div>`:'<div class="empty small">Zatiaľ nenaplánované.</div>'}</div>`}return r};
@@ -1657,6 +1681,7 @@ function staffForm(x){const isNew=!x.id;
   if(isNew){const id='st_'+Math.random().toString(36).slice(2,10);await DB.set('staff',id,Object.assign(o,{at:Date.now(),by:ME.id}))}else await DB.upd('staff',x.id,o)},isNew?'':delBtn('staff',x.id));
  if(!isNew)bindDel('staff',x.id)}
 Object.assign(ACT,{staffNew:()=>staffForm({kind:'montaznik',active:true,start:today()}),staffEdit:d=>staffForm(G('staff',d.id))});
+const crewPplAll=()=>L('crews').filter(c=>c.active!==false).flatMap(c=>crewPpl(c));
 const crewPpl=c=>{const a=splitP(c&&c.people);if(c&&c.id)L('staff').filter(x=>x.active!==false&&x.crewId===c.id).forEach(x=>{if(!a.includes(x.name))a.push(x.name)});return a};
 /* ================= Ukážkové dáta ================= */
 function seed(){
