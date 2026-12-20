@@ -1734,7 +1734,7 @@ function enter(me){
 function loadScript(s){return new Promise((ok,ko)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=ko;document.head.appendChild(e)})}
 async function start(){
  if(DEMO){
-  try{const s=JSON.parse(localStorage.getItem('fp_data')||'null');if(s&&s.users&&Object.keys(s.users).length){COLS.forEach(c=>D[c]=s[c]||{})}else seed()}catch(e){seed()}
+  try{const s=JSON.parse(localStorage.getItem('fp_data')||'null');if(s&&s.users&&Object.keys(s.users).length){if(COLS.some(c=>s[c]===undefined)){seed();COLS.forEach(c=>{if(s[c]!==undefined)D[c]=s[c]});saveLocal()}else COLS.forEach(c=>D[c]=s[c]||{})}else seed()}catch(e){seed()}
   const du=localStorage.getItem('fp_demo_user');enter(G('users',du)||G('users','u1')||L('users')[0]);return;
  }
  authScreen('<p class="mut">Načítavam…</p>');
