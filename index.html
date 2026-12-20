@@ -1591,8 +1591,9 @@ const mFrom=m=>m.actFrom||m.from,mTo=m=>m.actTo||m.to||m.actFrom||m.from,mCrew=m
 const cfg=h=>{const x=(h||'#999').replace('#','');const v=x.length===3?x.split('').map(c=>parseInt(c+c,16)):[0,2,4].map(i=>parseInt(x.substr(i,2),16));return (v[0]*299+v[1]*587+v[2]*114)/1000>150?'#111':'#fff'};
 const cpill=c=>`<span class="cpill" style="background:${esc(c.color||'#999')};color:${cfg(c.color)}">${esc(c.name)}</span>`;
 const splitP=t=>String(t||'').split(/[,\n;]+/).map(x=>x.trim()).filter(x=>x&&!/^\d+$/.test(x));
-function mPeople(m){return splitP(m.actPeople||m.people)}
-function mCnt(m){const t=String(m.actPeople||m.people||''),n=splitP(t).length;if(n)return n;const k=t.match(/^\s*(\d+)\s*$/);return k?Number(k[1]):0}
+const actP=m=>splitP(m.actPeople).length?splitP(m.actPeople):splitP(m.people);
+function mPeople(m){return actP(m)}
+function mCnt(m){const n=actP(m).length;if(n)return n;for(const t of [m.actPeople,m.people]){const k=String(t||'').match(/^\s*(\d+)\s*$/);if(k)return Number(k[1])}return 0}
 const pplTxt=(m,short)=>{const p=mPeople(m),c=mCnt(m);if(!c)return '';return p.length?`👷 ${c}: ${p.join(', ')}`:`👷 ${c} – mená nezadané`};
 const montToday=()=>L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)<=today()&&mTo(m)>=today());
 VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
@@ -1617,7 +1618,7 @@ VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
  const ti=String(new Date().getFullYear())===String(y)?dIdx(today(),y):-1;
  const bar=(m,kind)=>{const f=kind==='a'?(m.actFrom||m.from):m.from,t=kind==='a'?(m.actTo||m.to||f):(m.to||f),cid=kind==='a'?(m.actCrewId||m.crewId):m.crewId;if(!f)return '';
   const s=Math.max(0,dIdx(f,y)),e=Math.min(ndays-1,dIdx(t,y));if(e<0||s>ndays-1)return '';const c=crewOf(cid);
-  const ppl=kind==='a'?splitP(m.actPeople||m.people):splitP(m.people),site=m.site||pname(m.projectId)||'';const lbl=site+(ppl.length?' · '+ppl.join(', '):'');
+  const ppl=kind==='a'?actP(m):splitP(m.people),site=m.site||pname(m.projectId)||'';const lbl=site+(ppl.length?' · '+ppl.join(', '):'');
   const top=kind==='a'?23:5,nm=(VIEWS.mg||'firmy')==='firmy'&&ppl.length&&(kind==='a'||show==='plan'||!(m.actFrom||m.actCrewId))?`<div class="gn" data-a="montEdit" data-id="${m.id}" style="left:${s*W}px;top:41px;--c:${esc(c.color||'#999')}">👷 ${esc(ppl.join(', '))}</div>`:'';
   return `<div class="gb ${kind}" data-a="montEdit" data-id="${m.id}" title="${esc(lbl+' | '+fdate(f)+' – '+fdate(t)+(m.lodging?' | Ubytovanie: '+m.lodging:''))}" style="left:${s*W}px;top:${top}px;width:${Math.max(W,(e-s+1)*W)-1}px;--c:${esc(c.color||'#999')}">${(e-s+1)*W>40?esc(site):''}</div>${nm}`};
  const rowsFor=(c)=>{const mine=ms.filter(m=>m.crewId===c.id||m.actCrewId===c.id);
@@ -1628,7 +1629,7 @@ VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
  const corder=id=>{const i=crews.findIndex(c=>c.id===id);return i<0?999:i};
  const persons=Object.keys(PM).sort((a,b)=>corder(PM[a])-corder(PM[b])||a.localeCompare(b));
  const rowP=(n)=>{const c=crewOf(PM[n]);let bars='',days=0;const occ={};
-  ms.forEach(m=>{const inP=splitP(m.people).includes(n),hasA=!!(m.actFrom||m.actCrewId),inA=hasA&&splitP(m.actPeople||m.people).includes(n);
+  ms.forEach(m=>{const inP=splitP(m.people).includes(n),hasA=!!(m.actFrom||m.actCrewId),inA=hasA&&actP(m).includes(n);
    if(show!=='skutocnost'&&inP)bars+=bar(m,'p');if(show!=='plan'&&inA)bars+=bar(m,'a');
    const use=hasA?inA:inP;if(use){const a=Math.max(0,dIdx(mFrom(m),y)),b=Math.min(ndays-1,dIdx(mTo(m),y));for(let i=a;i<=b;i++){occ[i]=(occ[i]||0)+1}}});
   let clash='';Object.entries(occ).forEach(([i,v])=>{days++;if(v>1)clash+=`<div class="gcl" style="left:${i*W}px;width:${W}px" title="${esc(n)} má v tento deň dve montáže"></div>`});
@@ -1648,7 +1649,7 @@ function montForm(m){const isNew=!m.id;
  const co=L('crews').filter(c=>c.active!==false).map(c=>[c.id,c.name]);
  form(isNew?'Nová montáž':'Montáž',[{k:'projectId',l:'Projekt',t:'project'},{k:'site',l:'Stavba / zákazka',ph:'Rodinný dom Pezinok',half:1},{k:'address',l:'Adresa stavby',half:1},
   {k:'crewId',l:'PLÁN – firma',t:'select',o:co,empty:'— vyber —',half:1},{k:'status',l:'Stav',t:'select',o:Object.entries(MSTAT2).map(([k,v])=>[k,v[0]]),half:1},{k:'from',l:'PLÁN – od',t:'date',req:1,half:1},{k:'to',l:'PLÁN – do',t:'date',half:1},{k:'people',l:'PLÁN – ľudia (mená, oddelené čiarkou)',ph:'Jano, Peter, Miro'},
-  {k:'actCrewId',l:'SKUTOČNOSŤ – firma (ak iná)',t:'select',o:co,empty:'— rovnaká ako plán —',half:1},{k:'actPeople',l:'SKUTOČNOSŤ – kto tam naozaj bol'},{k:'actFrom',l:'SKUTOČNOSŤ – od',t:'date',half:1},{k:'actTo',l:'SKUTOČNOSŤ – do',t:'date',half:1},
+  {k:'actCrewId',l:'SKUTOČNOSŤ – firma (ak iná)',t:'select',o:co,empty:'— rovnaká ako plán —',half:1},{k:'actPeople',l:'SKUTOČNOSŤ – kto tam naozaj bol (prázdne = ako v pláne)'},{k:'actFrom',l:'SKUTOČNOSŤ – od',t:'date',half:1},{k:'actTo',l:'SKUTOČNOSŤ – do',t:'date',half:1},
   {k:'lodging',l:'Ubytovanie (kde, kontakt, cena)',ph:'Penzión Pod lesom, Pezinok, tel. 0900 …'},{k:'note',l:'Poznámka (kľúče, kontakt na stavbyvedúceho, čo vziať…)',t:'textarea'}],m,async o=>{
   if(o.to&&o.to<o.from){toast('Dátum „do“ je pred „od“');throw 0}if(o.actTo&&o.actFrom&&o.actTo<o.actFrom){toast('Skutočný dátum „do“ je pred „od“');throw 0}
   if(!o.site&&o.projectId)o.site=pname(o.projectId);if(!o.address&&o.projectId)o.address=(G('projects',o.projectId)||{}).address||'';
