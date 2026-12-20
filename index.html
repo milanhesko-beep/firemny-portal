@@ -31,7 +31,7 @@ button,input,select,textarea{font:inherit}
 .cd.out{opacity:.45}.cd.tod{border-color:var(--pri2);box-shadow:inset 0 0 0 1px var(--pri2)}
 .cd .dn{font-size:12px;font-weight:700;color:var(--mut)}
 .ce{display:block;font-size:11.5px;line-height:1.3;padding:1px 4px;margin-top:2px;border-radius:4px;background:var(--soft);color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cep{font-size:10.5px;line-height:1.3;padding:0 4px 1px 6px;border-left:3px solid;margin:0 0 2px 2px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.npick{margin-top:4px}.npick>div{margin-top:3px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.np{border:1px solid var(--line);background:#fff;border-radius:14px;padding:2px 9px;font-size:12px;cursor:pointer}.np.on{background:var(--pri2,#2f6fb3);color:#fff;border-color:transparent}.pcnt{font-weight:700;white-space:nowrap}.pnames{font-size:13px}.cep.f{white-space:normal;font-size:12px}.ce.cm{font-weight:600}
+.cep{font-size:10.5px;line-height:1.3;padding:0 4px 1px 6px;border-left:3px solid;margin:0 0 2px 2px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.npick{margin-top:4px}.npick>div{margin-top:3px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.np{border:1px solid var(--line);background:#fff;border-radius:14px;padding:2px 9px;font-size:12px;cursor:pointer}.np.on{background:var(--pri2,#2f6fb3);color:#fff;border-color:transparent}.vk{border-collapse:collapse;margin-bottom:8px}.vk th,.vk td{border:1px solid var(--line);padding:3px 6px;font-size:12px;text-align:right}.vk th:first-child,.vk td:first-child{text-align:left;white-space:nowrap}.pcnt{font-weight:700;white-space:nowrap}.pnames{font-size:13px}.cep.f{white-space:normal;font-size:12px}.ce.cm{font-weight:600}
 .cal.wk .cd{min-height:220px}.wkd{display:none}@media(max-width:860px){.cal.wk{grid-template-columns:1fr}.cal.wk .ch{display:none}.cal.wk .cd{min-height:0}.wkd{display:block}}.cal.wk .ce{font-size:12.5px;white-space:normal}.cal .ch{position:sticky;top:0}a.dn{text-decoration:none;display:block}a.dn:hover{color:var(--pri2)}
 .ce.bad{background:#f8dcd9}.ce.warn{background:#fbeccc}.ce.info{background:#dce9f8}
 @media(max-width:860px){.cd{min-height:64px}.ce{font-size:10px}}
@@ -413,8 +413,9 @@ VIEWS.nastenka0=()=>{
 VIEWS.dochadzka=()=>{
  const tab=ROUTE[1]||'moja',m=ROUTE[2]||month();
  const oa=openAtt();
- let h=`<div class="tabs"><a class="${tab==='moja'?'on':''}" href="#/dochadzka/moja/${m}">Moja dochádzka</a>${can.mgmt()?`<a class="${tab==='tim'?'on':''}" href="#/dochadzka/tim/${m}">Celý tím</a>`:''}</div>
- <div class="row" style="margin-bottom:12px">${oa?`<button class="btn r" data-a="clockOut">⏹ Odchod (v práci od ${ftime(oa.in)})</button>`:`<button class="btn g" data-a="clockIn">▶ Príchod</button>`}
+ if(tab==='vykaz'&&can.mgmt())return attReport();
+ let h=`<div class="tabs"><a class="${tab==='moja'?'on':''}" href="#/dochadzka/moja/${m}">Moja dochádzka</a>${can.mgmt()?`<a class="${tab==='tim'?'on':''}" href="#/dochadzka/tim/${m}">Celý tím</a><a class="${tab==='vykaz'?'on':''}" href="#/dochadzka/vykaz">Výkaz pre firmu</a>`:''}</div>
+ <div class="row" style="margin-bottom:12px">${oa?`<button class="btn r" data-a="clockOut">⏹ Odchod (v práci od ${ftime(oa.in)})</button>`:`<select class="inp s" data-ch="attFirm" title="Pre ktorú firmu dnes robíš">${opts(attFirmOpts(),localStorage.getItem('fp_att_firm')||'','— firma (nepovinné) —')}</select><button class="btn g" data-a="clockIn">▶ Príchod</button>`}
  <button class="btn" data-a="attNew">+ Doplniť záznam</button><span style="flex:1"></span>Mesiac <input type="month" class="inp s" value="${m}" data-ch="attMonth"></div>`;
  const recs=L('attendance').filter(a=>a.date.startsWith(m));
  if(tab==='tim'&&can.mgmt()){
@@ -434,7 +435,7 @@ VIEWS.dochadzka=()=>{
 function workdays(a,b){let n=0;for(let d=new Date(a+'T00:00');dstr(d)<=b;d.setDate(d.getDate()+1)){const w=d.getDay();if(w&&w<6)n++}return n}
 function attTable(rows,who){
  if(!rows.length)return '<div class="empty">Žiadne záznamy.</div>';
- return `<div class="tw"><table><tr><th>Dátum</th>${who?'<th>Meno</th>':''}<th>Príchod</th><th>Odchod</th><th class="num">Prestávka</th><th class="num">Hodín</th><th>Poznámka</th><th></th></tr>${rows.map(a=>`<tr><td>${fdate(a.date)}</td>${who?`<td>${esc(a.name)}</td>`:''}<td>${ftime(a.in)}</td><td>${a.out?ftime(a.out):badge('v práci','ok')}</td><td class="num">${a.brk?a.brk+' min':''}</td><td class="num">${num(attHours(a))}</td><td>${esc(a.note||'')}${a.edited?' <span class="b">upravené</span>':''}</td><td>${(a.uid===ME.id||can.mgmt())?`<a href="#" data-a="attEdit" data-id="${a.id}">upraviť</a>`:''}</td></tr>`).join('')}</table></div>`;
+ return `<div class="tw"><table><tr><th>Dátum</th>${who?'<th>Meno</th>':''}<th>Príchod</th><th>Odchod</th><th class="num">Prestávka</th><th class="num">Hodín</th><th>Firma</th><th>Poznámka</th><th></th></tr>${rows.map(a=>`<tr><td>${fdate(a.date)}</td>${who?`<td>${esc(a.name)}</td>`:''}<td>${ftime(a.in)}</td><td>${a.out?ftime(a.out):badge('v práci','ok')}</td><td class="num">${a.brk?a.brk+' min':''}</td><td class="num">${num(attHours(a))}</td><td>${a.companyId?esc(cname(a.companyId)):''}${a.projectId?`<div class="small mut">${esc(pname(a.projectId))}</div>`:''}</td><td>${esc(a.note||'')}${a.edited?' <span class="b">upravené</span>':''}</td><td>${(a.uid===ME.id||can.mgmt())?`<a href="#" data-a="attEdit" data-id="${a.id}">upraviť</a>`:''}</td></tr>`).join('')}</table></div>`;
 }
 
 /* ---------- Žiadosti ---------- */
@@ -638,12 +639,12 @@ const ACT={
  profile:()=>form('Môj profil',[{k:'name',l:'Meno a priezvisko',req:1},{k:'phone',l:'Telefón',half:1},{k:'position',l:'Pozícia',half:1}],ME,o=>DB.upd('users',ME.id,o)),
  demoReset:()=>{localStorage.removeItem('fp_data');location.reload()},
  // dochádzka
- clockIn:async()=>{if(openAtt())return;await DB.add('attendance',{uid:ME.id,name:ME.name,date:today(),in:Date.now(),out:null});toast('Príchod zapísaný '+ftime(Date.now()))},
+ clockIn:async()=>{if(openAtt())return;const fc=localStorage.getItem('fp_att_firm')||'';await DB.add('attendance',{uid:ME.id,name:ME.name,date:today(),in:Date.now(),out:null,companyId:fc});toast('Príchod zapísaný '+ftime(Date.now()))},
  clockOut:async()=>{const a=openAtt();if(!a)return;await DB.upd('attendance',a.id,{out:Date.now()});toast('Odchod zapísaný. Dobrú cestu domov!')},
  attNew:()=>attForm(null),
  attEdit:d=>attForm(G('attendance',d.id)),
  attUser:d=>{const u={name:uname(d.id)};modal(`<h3>${esc(u.name)} – ${d.m}</h3>${attTable(L('attendance').filter(a=>a.uid===d.id&&a.date.startsWith(d.m)).sort((a,b)=>a.date<b.date?-1:1),false)}<div class="row" style="margin-top:10px"><button class="btn" data-a="close">Zavrieť</button></div>`)},
- attCsv:d=>csv('dochadzka-'+d.m,[['Dátum','Meno','Príchod','Odchod','Prestávka min','Hodín','Poznámka'],...L('attendance').filter(a=>a.date.startsWith(d.m)).sort((a,b)=>a.name.localeCompare(b.name)||a.date.localeCompare(b.date)).map(a=>[a.date,a.name,ftime(a.in),ftime(a.out),a.brk||'',attHours(a).toFixed(2).replace('.',','),a.note||''])]),
+ attCsv:d=>csv('dochadzka-'+d.m,[['Dátum','Meno','Príchod','Odchod','Prestávka min','Hodín','Firma','Poznámka'],...L('attendance').filter(a=>a.date.startsWith(d.m)).sort((a,b)=>a.name.localeCompare(b.name)||a.date.localeCompare(b.date)).map(a=>[a.date,a.name,ftime(a.in),ftime(a.out),a.brk||'',attHours(a).toFixed(2).replace('.',','),a.companyId?cname(a.companyId):'',a.note||''])]),
  // žiadosti
  reqNew:()=>reqForm(null),
  reqEdit:d=>reqForm(G('requests',d.id)),
@@ -717,10 +718,10 @@ function bindDel(c,id,after){const b=$('#mDel');if(b)b.onclick=()=>confirmBox('N
 function attForm(a){
  const own=!a||a.uid===ME.id;
  const tm=t=>t?pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';
- form(a?'Upraviť dochádzku':'Doplniť dochádzku',[...(can.mgmt()&&!a?[{k:'uid',l:'Zamestnanec',t:'user',empty:undefined}]:[]),{k:'date',l:'Dátum',t:'date',req:1},{k:'tin',l:'Príchod',t:'time',req:1,half:1},{k:'tout',l:'Odchod',t:'time',half:1},{k:'brk',l:'Prestávka (min)',t:'number',d:30},{k:'note',l:'Poznámka (napr. služobná cesta, montáž u klienta)'}],
-  a?Object.assign({},a,{tin:tm(a.in),tout:tm(a.out)}):{date:today(),uid:ME.id},async o=>{
+ form(a?'Upraviť dochádzku':'Doplniť dochádzku',[...(can.mgmt()&&!a?[{k:'uid',l:'Zamestnanec',t:'user',empty:undefined}]:[]),{k:'date',l:'Dátum',t:'date',req:1},{k:'tin',l:'Príchod',t:'time',req:1,half:1},{k:'tout',l:'Odchod',t:'time',half:1},{k:'brk',l:'Prestávka (min)',t:'number',d:30,half:1},{k:'companyId',l:'Pre firmu (komu sa robilo)',t:'select',o:attFirmOpts(),empty:'— bez firmy —',half:1},{k:'projectId',l:'Projekt / zákazka (nepovinné)',t:'project'},{k:'note',l:'Poznámka (napr. služobná cesta, montáž u klienta)'}],
+  a?Object.assign({},a,{tin:tm(a.in),tout:tm(a.out)}):{date:today(),uid:ME.id,companyId:localStorage.getItem('fp_att_firm')||''},async o=>{
   const ts=t=>t?new Date(o.date+'T'+t).getTime():null;const u=a?a.uid:(o.uid||ME.id);
-  const rec={uid:u,name:uname(u),date:o.date,in:ts(o.tin),out:ts(o.tout),brk:o.brk||0,note:o.note,edited:true,editedBy:ME.id};
+  const rec={uid:u,name:uname(u),date:o.date,in:ts(o.tin),out:ts(o.tout),brk:o.brk||0,note:o.note,companyId:o.companyId||'',projectId:o.projectId||'',edited:true,editedBy:ME.id};
   if(rec.out&&rec.out<rec.in){toast('Odchod je skôr ako príchod');throw 0}
   if(a)await DB.set('attendance',a.id,rec);else await DB.add('attendance',rec)},delBtn('attendance',a&&a.id));
  if(a)bindDel('attendance',a.id);
@@ -1714,6 +1715,47 @@ function payForm(id){
 function payHistHtml(id){const r=D.rates[id]||{},hist=(r.hist||[]).map((x,i)=>Object.assign({_i:i},x)).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b._i-a._i);
  return `<div class="card" style="margin:10px 0 0;padding:10px"><h3 style="margin:0 0 6px">História zmien platu</h3>${hist.length?`<div class="tw"><table class="small"><tr><th>Dátum</th><th class="num">Z</th><th class="num">Na</th><th>Dôvod</th><th></th></tr>${hist.map(x=>`<tr><td>${fdate(x.d)}</td><td class="num">${x.from!=null&&x.from!==''?num(x.from,2):'—'}</td><td class="num"><b>${num(x.to,2)}</b></td><td>${esc(x.note||'')}</td><td><a href="#" class="small" data-a="payHistDel" data-id="${esc(id)}" data-d="${esc(x.d)}" data-t="${esc(x.to)}">zmazať</a></td></tr>`).join('')}</table></div>`:'<div class="small mut">Zatiaľ žiadne zmeny. Keď zmeníš taxu, zmena sa sem zapíše s dátumom a dôvodom.</div>'}</div>`}
 Object.assign(ACT,{payHistDel:async d=>{const r=D.rates[d.id]||{};const i=(r.hist||[]).findIndex(x=>x.d===d.d&&String(x.to)===String(d.t));if(i<0||!confirm('Zmazať tento záznam z histórie?'))return;const h=r.hist.slice();h.splice(i,1);await DB.set('rates',d.id,Object.assign({},r,{hist:h}));payForm(d.id)}});
+
+/* ================= Dochádzka – výkaz pre firmu ================= */
+const attFirmOpts=()=>L('companies').filter(c=>c.kind!=='dodavatel'||true).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name]);
+Object.assign(CH,{attFirm:el=>{localStorage.setItem('fp_att_firm',el.value)},vkWeek:el=>{if(!el.value)return;const [y,w]=el.value.split('-W').map(Number);const j4=new Date(y,0,4);const mon=new Date(j4);mon.setDate(j4.getDate()-((j4.getDay()+6)%7)+(w-1)*7);const sun=new Date(mon);sun.setDate(mon.getDate()+6);VIEWS.vk=Object.assign({},VIEWS.vk,{from:dstr(mon),to:dstr(sun)});render()},vkMonth:el=>{if(!el.value)return;const [y,mo]=el.value.split('-').map(Number);VIEWS.vk=Object.assign({},VIEWS.vk,{from:el.value+'-01',to:dstr(new Date(y,mo,0))});render()},vkFrom:el=>{VIEWS.vk=Object.assign({},VIEWS.vk,{from:el.value});render()},vkTo:el=>{VIEWS.vk=Object.assign({},VIEWS.vk,{to:el.value});render()},vkFirm:el=>{VIEWS.vk=Object.assign({},VIEWS.vk,{firm:el.value});render()}});
+const isoWeek=d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const dn=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-dn);const y1=new Date(Date.UTC(t.getUTCFullYear(),0,1));return [t.getUTCFullYear(),Math.ceil(((t-y1)/864e5+1)/7)]};
+function vkDefault(){const n=new Date();const mon=new Date(n);mon.setDate(n.getDate()-((n.getDay()+6)%7)-7);const sun=new Date(mon);sun.setDate(mon.getDate()+6);return {from:dstr(mon),to:dstr(sun),firm:''}}
+function vkData(){const F=Object.assign(vkDefault(),VIEWS.vk||{});
+ let recs=L('attendance').filter(a=>a.date>=F.from&&a.date<=F.to&&a.out);
+ if(F.firm==='_none')recs=recs.filter(a=>!a.companyId);else if(F.firm)recs=recs.filter(a=>a.companyId===F.firm);
+ const days=[];for(let d=new Date(F.from+'T12:00');dstr(d)<=F.to&&days.length<62;d.setDate(d.getDate()+1))days.push(dstr(d));
+ const firms=[...new Set(recs.map(a=>a.companyId||''))].sort((a,b)=>(a?cname(a):'~').localeCompare(b?cname(b):'~'));
+ const groups=firms.map(fid=>{const rs=recs.filter(a=>(a.companyId||'')===fid);const ppl=[...new Set(rs.map(a=>a.uid))].map(u=>({uid:u,name:rs.find(a=>a.uid===u).name||uname(u)})).sort((a,b)=>a.name.localeCompare(b.name));
+  const rows=ppl.map(p=>{const per=days.map(d=>rs.filter(a=>a.uid===p.uid&&a.date===d).reduce((s,a)=>s+attHours(a),0));return {name:p.name,per,tot:per.reduce((s,x)=>s+x,0)}});
+  const colTot=days.map((_,i)=>rows.reduce((s,r)=>s+r.per[i],0));return {fid,name:fid?cname(fid):'Bez firmy',rows,colTot,tot:rows.reduce((s,r)=>s+r.tot,0),recs:rs}});
+ const [wy,wn]=isoWeek(new Date(F.from+'T12:00'));
+ const isWeek=days.length===7&&new Date(F.from+'T12:00').getDay()===1;
+ return {F,days,groups,title:(isWeek?`${wn}. týždeň ${wy}`:'')+` (${fdate(F.from)} – ${fdate(F.to)})`,total:groups.reduce((s,g)=>s+g.tot,0)}}
+const hn=v=>num(v,2);
+const DN2=['Ne','Po','Ut','St','Št','Pi','So'];
+function vkTableHtml(X,forExport){const {days,groups}=X;const st=forExport?' style="border:1px solid #999;padding:3px 6px"':'';const n2=v=>v?hn(v):(forExport?'':'<span class="mut">–</span>');
+ return groups.map(g=>`<h3${forExport?' style="margin:16px 0 6px"':''}>${esc(g.name)} – spolu ${hn(g.tot)} h</h3><table${forExport?' style="border-collapse:collapse;font-size:11px"':' class="vk"'}><tr><th${st}>Meno</th>${days.map(d=>{const x=new Date(d+'T12:00');return `<th${st}>${DN2[x.getDay()]}<br>${x.getDate()}.${x.getMonth()+1}.</th>`}).join('')}<th${st}>Spolu h</th></tr>${g.rows.map(r=>`<tr><td${st}>${esc(r.name)}</td>${r.per.map(v=>`<td${st} align="right">${n2(v)}</td>`).join('')}<td${st} align="right"><b>${hn(r.tot)}</b></td></tr>`).join('')}<tr><td${st}><b>Spolu</b></td>${g.colTot.map(v=>`<td${st} align="right"><b>${v?hn(v):''}</b></td>`).join('')}<td${st} align="right"><b>${hn(g.tot)}</b></td></tr></table>`).join('')}
+function attReport(){const X=vkData(),F=X.F;const [wy,wn]=isoWeek(new Date(F.from+'T12:00'));
+ const firmO=[['','Všetky firmy'],...attFirmOpts(),['_none','— bez firmy —']];
+ let h=`<div class="tabs"><a href="#/dochadzka/moja">Moja dochádzka</a><a href="#/dochadzka/tim">Celý tím</a><a class="on" href="#/dochadzka/vykaz">Výkaz pre firmu</a></div>
+ <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+  <label class="small">Týždeň<br><input type="week" class="inp s" value="${wy}-W${String(wn).padStart(2,'0')}" data-ch="vkWeek"></label>
+  <label class="small">alebo mesiac<br><input type="month" class="inp s" value="${F.from.slice(0,7)}" data-ch="vkMonth"></label>
+  <label class="small">Od<br><input type="date" class="inp s" value="${F.from}" data-ch="vkFrom"></label>
+  <label class="small">Do<br><input type="date" class="inp s" value="${F.to}" data-ch="vkTo"></label>
+  <label class="small">Firma<br><select class="inp s" data-ch="vkFirm">${opts(firmO,F.firm||'')}</select></label>
+  <span style="flex:1"></span>
+  <button class="btn s" data-a="vkXls">⬇ Excel</button><button class="btn s" data-a="vkDoc">⬇ Word</button><button class="btn s" data-a="vkCsv">⬇ CSV</button><button class="btn s" data-a="print">🖨 Tlač / PDF</button></div></div>
+ <div class="card"><h2>Výkaz hodín ${esc(X.title)}<span class="sp"></span><span class="b ok">Spolu ${hn(X.total)} h</span></h2>
+ ${X.groups.length?`<div class="tw">${vkTableHtml(X,false)}</div>`:'<div class="empty">V tomto období nie sú žiadne ukončené záznamy dochádzky'+(F.firm?' pre vybranú firmu':'')+'.</div>'}
+ <p class="small mut" style="margin-bottom:0">Firmu vyberá človek pri príchode alebo ju doplní vedúci pri zázname dochádzky. Hodiny = odchod − príchod − prestávka.</p></div>`;
+ return {t:'Dochádzka',h}}
+function vkDocHtml(X,word){return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:${word?'word':'excel'}" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Výkaz hodín</title></head><body style="font-family:Calibri,Arial,sans-serif"><h2>${esc((D.meta.company||{}).name||'')} – výkaz odpracovaných hodín</h2><p>Obdobie: ${esc(X.title)}${X.F.firm&&X.F.firm!=='_none'?' · Firma: '+esc(cname(X.F.firm)):''}</p>${vkTableHtml(X,true)}<p><b>Spolu: ${hn(X.total)} h</b></p><p style="font-size:10px;color:#666">Vygenerované ${new Date().toLocaleString('sk-SK')}</p></body></html>`}
+const vkName=X=>'vykaz-'+(X.F.firm&&X.F.firm!=='_none'?norm(cname(X.F.firm)).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-':'')+X.F.from+'_'+X.F.to;
+Object.assign(ACT,{vkXls:()=>{const X=vkData();dl(new Blob(['\ufeff'+vkDocHtml(X,false)],{type:'application/vnd.ms-excel'}),vkName(X)+'.xls')},
+ vkDoc:()=>{const X=vkData();dl(new Blob(['\ufeff'+vkDocHtml(X,true)],{type:'application/msword'}),vkName(X)+'.doc')},
+ vkCsv:()=>{const X=vkData();const rows=[['Firma','Meno',...X.days,'Spolu h']];X.groups.forEach(g=>{g.rows.forEach(r=>rows.push([g.name,r.name,...r.per.map(v=>v?String(v.toFixed(2)).replace('.',','):''),r.tot.toFixed(2).replace('.',',')]));rows.push([g.name,'Spolu',...g.colTot.map(v=>v?v.toFixed(2).replace('.',','):''),g.tot.toFixed(2).replace('.',',')])});csv(vkName(X),rows)}});
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
@@ -1735,7 +1777,8 @@ function seed(){
  D.announcements={a1:{title:'Vianočný večierok 20. 12.',body:'Stretneme sa o 17:00 v dielni. Občerstvenie zabezpečené 🎄',pinned:true,authorName:'Ján Majer',author:'u1',at:t(-3,8)},a2:{title:'Nové pravidlá BOZP v dielni',body:'Od pondelka sú povinné chrániče sluchu pri všetkých strojoch. Smernica je v Dokumentoch.',authorName:'Eva Novotná',author:'u2',at:t(-6,8)}};
  D.requests={r1:{uid:'u6',name:'Tomáš Varga',type:'dovolenka',from:d(8),to:d(12),status:'caka',text:'Sviatky',at:t(-1,12)},r2:{uid:'u3',name:'Peter Kováč',type:'nakup',amount:249,projectId:'p2',status:'caka',text:'Licencia SketchUp na rok',at:t(-1,15)},r3:{uid:'u5',name:'Lucia Bieliková',type:'dovolenka',from:d(0),to:d(1),status:'schvalene',decidedByName:'Eva Novotná',at:t(-9,9)},r4:{uid:'u4',name:'Marek Horváth',type:'nakup',amount:1350,projectId:'p1',status:'schvalene',text:'Kovanie Blum',at:t(-12,9),decidedAt:t(-11,9)}};
  let k=0;for(let i=-12;i<=0;i++){const dt=new Date(Date.now()+i*864e5);if(!dt.getDay()||dt.getDay()===6)continue;
-  for(const u of ['u2','u3','u4','u6']){if(i===0&&u==='u2')continue;D.attendance['a'+k++]={uid:u,name:D.users[u].name,date:d(i),in:t(i,7,u==='u3'?30:0),out:i===0?null:t(i,15,u==='u3'?45:30),brk:30};
+  for(const u of ['u2','u3','u4','u6']){if(i===0&&u==='u2')continue;D.attendance['a'+k++]={uid:u,name:D.users[u].name,date:d(i),in:t(i,7,u==='u3'?30:0),out:i===0?null:t(i,15,u==='u3'?45:30),brk:30,companyId:u==='u4'||u==='u6'?(i%3?'f1':'f2'):''};
+   if(u==='u4'&&dt.getDay()!==6)D.attendance['a'+k++]={uid:'st_a1',name:'Jozef Malý',date:d(i),in:t(i,6,30),out:i===0?null:t(i,16,0),brk:30,companyId:'f2',edited:true};
    const p=u==='u3'?(i%2?'p1':'p2'):u==='u2'?'p3':'p1';D.timelogs['l'+k]={uid:u,name:D.users[u].name,date:d(i),hours:u==='u2'?4:7,projectId:p,workorderId:u==='u6'?'w1':u==='u4'&&p==='p1'?'':'',note:''}}}
  D.documents={o1:{title:'Smernica BOZP v dielni',category:'bozp',url:'https://example.com/bozp.pdf',forRoles:'vsetci'},o2:{title:'Šablóna cenovej ponuky',category:'sablony',url:'https://example.com/ponuka.docx',forRoles:'manazer'},o3:{title:'Pracovný poriadok',category:'smernice',url:'https://example.com/poriadok.pdf',forRoles:'vsetci'}};
  D.companies={f1:{name:'Rodina Kráľová',kind:'zakaznik',contact:'Ing. Jana Kráľová',phone:'+421 905 111 222',email:'kralova@example.com',address:'Pezinok, Za hradbami 12',owner:'u3'},f2:{name:'TechPark a.s.',kind:'zakaznik',ico:'12345678',contact:'Mgr. Šimko',phone:'+421 2 5555 1111',email:'simko@example.com',owner:'u2',payDays:30},f3:{name:'Hotel Tatra Resort',kind:'zakaznik',contact:'p. Lukáč',phone:'+421 52 444 333',owner:'u2'},f4:{name:'Drevoplac s.r.o.',kind:'dodavatel',category:'DTD, MDF, HPL',contact:'p. Bartoš',phone:'+421 2 4444 5555',email:'objednavky@example.com',payDays:14,rating:5},f5:{name:'Kovanie Pro',kind:'dodavatel',category:'Blum, Hettich kovanie',phone:'+421 905 999 888',payDays:30,rating:4},f6:{name:'Doprava Novák',kind:'partner',category:'doprava, montáž',rating:3}};
