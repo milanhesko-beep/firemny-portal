@@ -114,6 +114,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
 @media print{#side,#top,.demo,.np{display:none!important}#view{padding:0}.card{border:0}}
 .frow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.frow:last-child{border:0}.fth{width:52px;height:52px;object-fit:cover;border-radius:6px;cursor:pointer;flex:none}.fic{width:52px;height:52px;display:grid;place-items:center;font-size:26px;background:var(--soft,#f3f5f8);border-radius:6px;cursor:pointer;flex:none}.fbox h2{font-size:15px}#konfWrap{padding:0 18px 18px}
 .clip{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:4px}.clip .b{font-size:11px}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.gwrap{overflow-x:auto;position:relative}.gr{display:flex;border-bottom:1px solid var(--line);min-height:44px;width:max-content;min-width:100%}.gr.gh{position:sticky;top:0;background:var(--card,#fff);z-index:3}
+.gl{position:sticky;left:0;z-index:2;background:var(--card,#fff);width:150px;flex:none;padding:6px 8px;border-right:1px solid var(--line);font-size:13px}
+.gt{position:relative;flex:none}.gm{position:absolute;top:0;height:22px;border-left:1px solid var(--line);font-size:11px;padding:3px 4px;color:var(--mut,#6b7684);white-space:nowrap;overflow:hidden}
+.gd{position:absolute;font-size:10px;text-align:center;color:var(--mut,#6b7684)}.gwe{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.04)}.gtoday{position:absolute;top:0;bottom:0;width:2px;background:#e33;z-index:1}
+.gb{position:absolute;height:16px;border-radius:4px;font-size:10px;line-height:16px;color:#fff;padding:0 4px;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2}
+.gb.p{top:5px;background:repeating-linear-gradient(45deg,var(--c),var(--c) 4px,color-mix(in srgb,var(--c) 55%,#fff) 4px,color-mix(in srgb,var(--c) 55%,#fff) 8px);opacity:.85}
+.gb.a{top:23px;background:var(--c)}.gb.demo{position:relative;display:inline-block;width:26px;top:3px}
 .mchk{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px;border:1px solid var(--line);border-radius:8px;max-height:180px;overflow:auto;font-weight:400}.mchk span{display:flex;align-items:center;gap:4px;font-size:13px;min-width:170px}.mchk input{width:auto!important}
 </style>
 </head>
@@ -170,7 +178,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';cl
 let ME=null;           // {id,name,email,role,...}
 let ROUTE=['nastenka'];
 const D={};            // cache: kolekcia -> {id:obj}
-const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox','files','vehicles','tools','loans'];
+const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox','files','vehicles','tools','loans','crews','montaze'];
 COLS.forEach(c=>D[c]={});
 const L=c=>Object.entries(D[c]||{}).map(([id,v])=>Object.assign({id},v));
 const G=(c,id)=>id&&D[c][id]?Object.assign({id},D[c][id]):null;
@@ -226,7 +234,7 @@ function subscribeAll(){
  }
  if(can.owner())q.rates=fs.collection('rates');
  q.diary=fs.collection('diary').orderBy('at','desc').limit(300);
- q.files=can.mgmt()?fs.collection('files'):fs.collection('files').where('priv','==',false);q.vehicles=fs.collection('vehicles');q.tools=fs.collection('tools');q.loans=fs.collection('loans');
+ q.files=can.mgmt()?fs.collection('files'):fs.collection('files').where('priv','==',false);q.vehicles=fs.collection('vehicles');q.tools=fs.collection('tools');q.loans=fs.collection('loans');q.crews=fs.collection('crews');q.montaze=fs.collection('montaze');
  q.companies=fs.collection('companies');q.agenda=fs.collection('agenda');q.goals=fs.collection('goals');
  if(can.crm()){q.deals=fs.collection('deals');q.activities=fs.collection('activities');}
  if(can.orders())q.orders=fs.collection('orders');
@@ -1542,6 +1550,84 @@ const clip=(kind,id)=>{const fl=L('files').filter(f=>f.kind===kind&&f.rid===id&&
  window[fn]=function(x,...rest){PEND=null;const r=orig.call(this,x,...rest);const m=$('#mform');if(!m||!$('#modal').classList.contains('on'))return r;
   const id=x&&x.id;if(id){if(!$('#mbox .fbox'))addFBoxToModal(kind,id,label)}else if(!$('#f_pfiles')&&canUpload(kind)){addPendFiles(label+' (nepovinné)');PEND={col,kind}}return r}});
 Object.assign(REFK,{deal:['💼','Obchod'],order:['🚚','Objednávka'],request:['📝','Žiadosť'],agenda:['📌','Agenda'],announcement:['📢','Oznam'],company:['🏢','Firma'],task:['✅','Úloha'],goal:['🎯','Cieľ'],activity:['💬','Aktivita'],campaign:['📣','Kampaň'],post:['📣','Príspevok'],contact:['📇','Kontakt']});
+/* ================= Plánovanie montáží – ročný diár ================= */
+const CREWCOL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#9a6324','#808000','#000075','#469990','#e6a100'];
+const crewOf=id=>G('crews',id)||{name:'—',color:'#999'};
+const can_m=()=>can.mgmt()||can.proj();
+const dIdx=(d,y)=>Math.round((new Date(d+'T12:00')-new Date(y+'-01-01T12:00'))/864e5);
+const mFrom=m=>m.actFrom||m.from,mTo=m=>m.actTo||m.to||m.actFrom||m.from,mCrew=m=>m.actCrewId||m.crewId;
+function mPeople(m){return (m.actPeople||m.people||'').split(/[,\n;]+/).map(x=>x.trim()).filter(Boolean)}
+const montToday=()=>L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)<=today()&&mTo(m)>=today());
+VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
+ const y=Number(VIEWS.my)||new Date().getFullYear(),zoom=Number(VIEWS.mz)||5,show=VIEWS.ms2||'oboje';
+ let h=`<div class="tabs"><a class="${tab==='diar'?'on':''}" href="#/montaze">Ročný diár</a><a class="${tab==='zoznam'?'on':''}" href="#/montaze/zoznam">Zoznam montáží</a><a class="${tab==='firmy'?'on':''}" href="#/montaze/firmy">Montážne firmy (${L('crews').filter(c=>c.active!==false).length})</a></div>`;
+ const crews=L('crews').filter(c=>c.active!==false).sort((a,b)=>(a.order??99)-(b.order??99)||a.name.localeCompare(b.name));
+ if(tab==='firmy'){
+  h+=`<div class="grid">${L('crews').sort((a,b)=>(a.active===false)-(b.active===false)||a.name.localeCompare(b.name)).map(c=>{const n=L('montaze').filter(m=>mCrew(m)===c.id&&mFrom(m)&&mFrom(m).startsWith(String(y))&&m.status!=='zrusene');const days=n.reduce((s,m)=>s+dIdx(mTo(m),y)-dIdx(mFrom(m),y)+1,0);
+   return `<div class="card cl" data-a="crewEdit" data-id="${c.id}" style="border-left:8px solid ${esc(c.color||'#999')};${c.active===false?'opacity:.5':''}"><h2>${esc(c.name)}</h2><div class="small mut">${esc([c.boss,c.phone].filter(Boolean).join(' · '))}</div>${c.people?`<div class="small" style="margin-top:6px">👷 ${esc(c.people)}</div>`:''}<div class="small mut" style="margin-top:6px">${y}: ${n.length} montáží, ${days} dní</div>${c.note?`<div class="small" style="white-space:pre-wrap;margin-top:4px">${esc(c.note)}</div>`:''}</div>`}).join('')||'<div class="card empty">Pridaj montážne firmy alebo partie – každá dostane svoju farbu.</div>'}</div>`;
+  return {t:'Plánovanie montáží',h,a:can.mgmt()?`<button class="btn p" data-a="crewNew">+ Montážna firma</button>`:''}}
+ if(tab==='zoznam'){const q=norm(VIEWS.mq||'');let ms=L('montaze').filter(m=>(mFrom(m)||'').startsWith(String(y))||(mTo(m)||'').startsWith(String(y)));if(q)ms=ms.filter(m=>norm([m.site,m.address,m.lodging,m.people,m.actPeople,crewOf(m.crewId).name,crewOf(m.actCrewId).name,pname(m.projectId)].join(' ')).includes(q));ms.sort((a,b)=>(mFrom(a)||'').localeCompare(mFrom(b)||''));
+  h+=`<div class="row" style="margin-bottom:10px"><select class="inp s" data-ch="my">${opts([y-1,y,y+1].map(v=>[v,v]),y)}</select><input class="inp s" placeholder="Hľadať stavbu, meno, ubytovanie…" value="${esc(VIEWS.mq||'')}" data-in="mq"><span style="flex:1"></span><button class="btn s" data-a="montCsv" data-y="${y}">⬇ Export</button></div>
+  <div class="card"><div class="tw"><table><tr><th>Termín plán</th><th>Firma plán</th><th>Skutočne</th><th>Stavba</th><th>Ľudia</th><th>Ubytovanie</th><th>Stav</th></tr>${ms.map(m=>{const cp=crewOf(m.crewId),ca=m.actCrewId?crewOf(m.actCrewId):null;return `<tr class="cl" data-a="montEdit" data-id="${m.id}"><td>${fdate(m.from)}${m.to&&m.to!==m.from?' – '+fdate(m.to):''}</td><td><span class="cdot" style="background:${esc(cp.color)}"></span>${esc(cp.name)}</td><td>${m.actFrom||ca?`${ca?`<span class="cdot" style="background:${esc(ca.color)}"></span>${esc(ca.name)}<br>`:''}<span class="small">${fdate(m.actFrom||m.from)} – ${fdate(m.actTo||m.to)}</span>`:'<span class="mut small">—</span>'}</td><td><b>${esc(m.site||pname(m.projectId)||'')}</b>${m.address?`<div class="small mut">${esc(m.address)}</div>`:''}</td><td class="small">${esc(mPeople(m).join(', '))}</td><td class="small">${esc(m.lodging||'')}</td><td>${badge(...(MSTAT2[m.status||'plan']||['','']))}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Žiadne montáže.</td></tr>'}</table></div></div>`;
+  return {t:'Plánovanie montáží',h,a:can_m()?`<button class="btn p" data-a="montNew">+ Montáž</button>`:''}}
+ // ---- ročný diár (Gantt podľa firiem) ----
+ const W=zoom,ndays=(y%4===0&&(y%100!==0||y%400===0))?366:365,tw=ndays*W;
+ const ms=L('montaze').filter(m=>m.status!=='zrusene');
+ const MN=['Jan','Feb','Mar','Apr','Máj','Jún','Júl','Aug','Sep','Okt','Nov','Dec'];
+ let head='',grid='';
+ for(let mo=0;mo<12;mo++){const s=dIdx(dstr(new Date(y,mo,1)),y),e=dIdx(dstr(new Date(y,mo+1,1)),y);head+=`<div class="gm" style="left:${s*W}px;width:${(e-s)*W}px">${W>=8?MN[mo]+' '+y:MN[mo]}</div>`}
+ if(W>=12)for(let i=0;i<ndays;i++){const dt=new Date(y,0,1+i),wd=dt.getDay();if(!wd||wd===6)grid+=`<div class="gwe" style="left:${i*W}px;width:${W}px"></div>`;if(W>=20)head+=`<div class="gd" style="left:${i*W}px;width:${W}px;top:22px">${dt.getDate()}</div>`}
+ const ti=String(new Date().getFullYear())===String(y)?dIdx(today(),y):-1;
+ const bar=(m,kind)=>{const f=kind==='a'?(m.actFrom||m.from):m.from,t=kind==='a'?(m.actTo||m.to||f):(m.to||f),cid=kind==='a'?(m.actCrewId||m.crewId):m.crewId;if(!f)return '';
+  const s=Math.max(0,dIdx(f,y)),e=Math.min(ndays-1,dIdx(t,y));if(e<0||s>ndays-1)return '';const c=crewOf(cid);
+  const lbl=(m.site||pname(m.projectId)||'')+(mPeople(m).length?' · '+mPeople(m).join(', '):'');
+  return `<div class="gb ${kind}" data-a="montEdit" data-id="${m.id}" title="${esc(lbl+' | '+fdate(f)+' – '+fdate(t)+(m.lodging?' | Ubytovanie: '+m.lodging:''))}" style="left:${s*W}px;width:${Math.max(W,(e-s+1)*W)-1}px;--c:${esc(c.color||'#999')}">${(e-s+1)*W>40?esc(lbl):''}</div>`};
+ const rowsFor=(c)=>{const mine=ms.filter(m=>m.crewId===c.id||m.actCrewId===c.id);
+  let bars='';mine.forEach(m=>{if(show!=='skutocnost'&&m.crewId===c.id)bars+=bar(m,'p');if(show!=='plan'&&(m.actFrom||m.actCrewId)&&mCrew(m)===c.id)bars+=bar(m,'a')});
+  return `<div class="gr"><div class="gl" style="border-left:6px solid ${esc(c.color||'#999')}"><b>${esc(c.name)}</b><div class="small mut" title="${esc(c.people||'')}">${esc((c.people||'').split(/[,\n;]+/).filter(Boolean).length?(c.people||'').split(/[,\n;]+/).filter(Boolean).length+' ľudí':'')}</div></div><div class="gt" data-crew="${esc(c.id)}" data-y="${y}" data-w="${W}" title="Klikni do prázdneho miesta a naplánuj montáž" style="width:${tw}px;cursor:${can_m()?'copy':'default'}">${grid}${ti>=0?`<div class="gtoday" style="left:${ti*W}px"></div>`:''}${bars}</div></div>`};
+ const noCrew=ms.filter(m=>!m.crewId&&!m.actCrewId);
+ h+=`<div class="row np" style="margin-bottom:10px"><a class="btn s" href="#" data-a="myPrev">◀</a><b>${y}</b><a class="btn s" href="#" data-a="myNext">▶</a><select class="inp s" data-ch="mz">${opts([[3,'Celý rok'],[8,'Polrok'],[14,'Štvrťrok'],[34,'Mesiac']],zoom)}</select><select class="inp s" data-ch="ms2">${opts([['oboje','Plán aj skutočnosť'],['plan','Len plán'],['skutocnost','Len skutočnosť']],show)}</select><span class="small mut"><span class="gb p demo" style="--c:#4363d8"></span> plán &nbsp; <span class="gb a demo" style="--c:#4363d8"></span> skutočnosť</span></div>
+ <div class="card" style="padding:0"><div class="gwrap" id="gwrap"><div class="gr gh"><div class="gl"><b>Firma</b></div><div class="gt" style="width:${tw}px;height:${W>=20?44:24}px">${head}</div></div>${crews.map(rowsFor).join('')}${noCrew.length?rowsFor({id:'',name:'Bez firmy',color:'#999'}):''}</div></div>
+ ${crews.length?'':`<div class="card">Najprv pridaj montážne firmy v záložke <a href="#/montaze/firmy">Montážne firmy</a>.</div>`}
+ <div class="card"><h2>Práve na montáži</h2>${montToday().length?`<div class="list">${montToday().map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}"><span class="cdot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b> · ${esc(m.site||pname(m.projectId)||'')} ${m.address?'· '+esc(m.address):''} · do ${fdate(mTo(m))}${mPeople(m).length?`<div class="small">👷 ${esc(mPeople(m).join(', '))}</div>`:''}${m.lodging?`<div class="small">🛏️ ${esc(m.lodging)}</div>`:''}</div>`}).join('')}</div>`:'<div class="empty small">Dnes nikto.</div>'}</div>`;
+ return {t:'Plánovanie montáží',h,a:can_m()?`<button class="btn p" data-a="montNew">+ Montáž</button>`:'',after:()=>{const g=$('#gwrap');if(g&&ti>=0&&!VIEWS.gscrolled){g.scrollLeft=Math.max(0,ti*W-200);VIEWS.gscrolled=1}}};
+};
+const MSTAT2={plan:['Plánovaná','info'],potvrdena:['Potvrdená','vio'],prebieha:['Prebieha','warn'],hotova:['Hotová','ok'],zrusene:['Zrušená','']};
+function crewForm(c){const isNew=!c.id;const used=L('crews').map(x=>x.color);
+ form(isNew?'Nová montážna firma / partia':c.name,[{k:'name',l:'Názov firmy / partie',req:1,half:1},{k:'color',l:'Farba',t:'color',half:1,d:CREWCOL.find(x=>!used.includes(x))||'#4363d8'},{k:'boss',l:'Vedúci',half:1},{k:'phone',l:'Telefón',t:'tel',half:1},{k:'people',l:'Ľudia (mená oddelené čiarkou)',t:'textarea'},{k:'ico',l:'IČO (ak je to externá firma)',half:1},{k:'order',l:'Poradie v diári',t:'number',half:1},{k:'active',l:'Aktívna',t:'check',cl:'zobrazovať v diári',d:true},{k:'note',l:'Poznámka (cena za deň, čo robia…)',t:'textarea'}],c,async o=>{if(isNew)await DB.add('crews',Object.assign(o,{at:Date.now()}));else await DB.upd('crews',c.id,o)},isNew?'':delBtn('crews',c.id));if(!isNew)bindDel('crews',c.id)}
+function montForm(m){const isNew=!m.id;
+ if(!can_m()){const c=crewOf(mCrew(m));modal(`<h3><span class="cdot" style="background:${esc(c.color)}"></span>${esc(m.site||pname(m.projectId)||'Montáž')}</h3><p>${esc(c.name)} · ${fdate(mFrom(m))} – ${fdate(mTo(m))}</p>${m.address?`<p>📍 ${esc(m.address)} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.address)}">mapa</a></p>`:''}${mPeople(m).length?`<p>👷 ${esc(mPeople(m).join(', '))}</p>`:''}${m.lodging?`<p>🛏️ ${esc(m.lodging)}</p>`:''}<p style="white-space:pre-wrap">${esc(m.note||'')}</p><button class="btn" data-a="close">Zavrieť</button>`);return}
+ const co=L('crews').filter(c=>c.active!==false).map(c=>[c.id,c.name]);
+ form(isNew?'Nová montáž':'Montáž',[{k:'projectId',l:'Projekt',t:'project'},{k:'site',l:'Stavba / zákazka',ph:'Rodinný dom Pezinok',half:1},{k:'address',l:'Adresa stavby',half:1},
+  {k:'crewId',l:'PLÁN – firma',t:'select',o:co,empty:'— vyber —',half:1},{k:'status',l:'Stav',t:'select',o:Object.entries(MSTAT2).map(([k,v])=>[k,v[0]]),half:1},{k:'from',l:'PLÁN – od',t:'date',req:1,half:1},{k:'to',l:'PLÁN – do',t:'date',half:1},{k:'people',l:'PLÁN – ľudia (mená)',ph:'Jano, Peter, Miro'},
+  {k:'actCrewId',l:'SKUTOČNOSŤ – firma (ak iná)',t:'select',o:co,empty:'— rovnaká ako plán —',half:1},{k:'actPeople',l:'SKUTOČNOSŤ – ľudia',half:1},{k:'actFrom',l:'SKUTOČNOSŤ – od',t:'date',half:1},{k:'actTo',l:'SKUTOČNOSŤ – do',t:'date',half:1},
+  {k:'lodging',l:'Ubytovanie (kde, kontakt, cena)',ph:'Penzión Pod lesom, Pezinok, tel. 0900 …'},{k:'note',l:'Poznámka (kľúče, kontakt na stavbyvedúceho, čo vziať…)',t:'textarea'}],m,async o=>{
+  if(o.to&&o.to<o.from){toast('Dátum „do“ je pred „od“');throw 0}if(o.actTo&&o.actFrom&&o.actTo<o.actFrom){toast('Skutočný dátum „do“ je pred „od“');throw 0}
+  if(!o.site&&o.projectId)o.site=pname(o.projectId);if(!o.address&&o.projectId)o.address=(G('projects',o.projectId)||{}).address||'';
+  const clash=L('montaze').filter(x=>x.id!==m.id&&x.status!=='zrusene'&&(o.actCrewId||o.crewId)&&mCrew(x)===(o.actCrewId||o.crewId)&&mFrom(x)<=(o.actTo||o.to||o.actFrom||o.from)&&mTo(x)>=(o.actFrom||o.from));
+  if(clash.length&&!confirm('Firma '+crewOf(o.actCrewId||o.crewId).name+' má v tom čase už montáž: '+clash.map(x=>x.site||pname(x.projectId)).join(', ')+'. Uložiť aj tak?'))throw 0;
+  if(isNew)await DB.add('montaze',Object.assign(o,{at:Date.now(),by:ME.id}));else await DB.upd('montaze',m.id,o)},isNew?'':delBtn('montaze',m.id));
+ if(!isNew){bindDel('montaze',m.id);$('#mform .row:last-child').insertAdjacentHTML('beforeend',`<button type="button" class="btn" data-a="montCopy" data-id="${m.id}">Kopírovať</button>`)}
+ const pj=$('#f_projectId');if(pj)pj.addEventListener('change',()=>{const p=G('projects',pj.value);if(p){if(!$('#f_site').value)$('#f_site').value=p.name;if(!$('#f_address').value)$('#f_address').value=p.address||''}});
+ const cr=$('#f_crewId');if(cr)cr.addEventListener('change',()=>{const c=G('crews',cr.value);if(c&&!$('#f_people').value)$('#f_people').value=c.people||''});
+}
+Object.assign(ACT,{crewNew:()=>crewForm({active:true}),crewEdit:d=>crewForm(G('crews',d.id)),
+ montNew:()=>montForm({status:'plan',from:today()}),montEdit:d=>montForm(G('montaze',d.id)),
+ montCopy:d=>{const m=G('montaze',d.id);closeModal();const n=Object.assign({},m);delete n.id;['actFrom','actTo','actCrewId','actPeople'].forEach(k=>delete n[k]);n.status='plan';setTimeout(()=>montForm(n),0)},
+ myPrev:()=>{VIEWS.my=(Number(VIEWS.my)||new Date().getFullYear())-1;VIEWS.gscrolled=1;render()},myNext:()=>{VIEWS.my=(Number(VIEWS.my)||new Date().getFullYear())+1;VIEWS.gscrolled=1;render()},
+ montCsv:d=>csv('montaze-'+d.y,[['Plán od','Plán do','Firma plán','Ľudia plán','Skutočne od','Skutočne do','Firma skutočne','Ľudia skutočne','Stavba','Adresa','Ubytovanie','Stav','Poznámka'],...L('montaze').filter(m=>(mFrom(m)||'').startsWith(d.y)).sort((a,b)=>(a.from||'').localeCompare(b.from||'')).map(m=>[m.from,m.to,crewOf(m.crewId).name,m.people,m.actFrom,m.actTo,m.actCrewId?crewOf(m.actCrewId).name:'',m.actPeople,m.site||pname(m.projectId),m.address,m.lodging,lbl(Object.entries(MSTAT2).map(([k,v])=>[k,v[0]]),m.status),m.note])]),
+});
+Object.assign(CH,{my:el=>{VIEWS.my=el.value;render()},mz:el=>{VIEWS.mz=el.value;VIEWS.gscrolled=0;render()},ms2:el=>{VIEWS.ms2=el.value;render()}});
+{const i=NAV.findIndex(n=>n.id==='projekty');NAV.splice(i+1,0,{id:'montaze',i:'🏗️',l:'Plánovanie montáží'})}
+const _n5=VIEWS.nastenka0;VIEWS.nastenka0=()=>{const r=_n5();const wk=dstr(Date.now()+7*864e5);const up=L('montaze').filter(m=>m.status!=='zrusene'&&mTo(m)>=today()&&mFrom(m)<=wk).sort((a,b)=>mFrom(a).localeCompare(mFrom(b)));
+ if(up.length){const add=`<div class="card"><h2>🏗️ Montáže tento týždeň</h2><div class="list">${up.slice(0,8).map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}"><span class="cdot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b> · ${esc(m.site||pname(m.projectId)||'')} · ${fdate(mFrom(m))} – ${fdate(mTo(m))}${m.lodging?' · 🛏️ '+esc(m.lodging):''}</div>`}).join('')}</div><a href="#/montaze" class="small">diár montáží →</a></div>`;const ix=r.h.lastIndexOf('</div>');r.h=r.h.slice(0,ix)+add+r.h.slice(ix)}return r};
+const _cal5=calEvents;calEvents=function(){const ev=_cal5();L('montaze').filter(m=>m.status!=='zrusene'&&mFrom(m)).forEach(m=>{const c=crewOf(mCrew(m));for(let d=mFrom(m),n=0;d<=mTo(m)&&n<120;d=dstr(new Date(d+'T00:00').getTime()+864e5+3600e3),n++)ev.push({date:d,ico:'🏗️',txt:c.name+': '+(m.site||pname(m.projectId)||''),href:'#/montaze',cls:''})});return ev};
+const _si5=searchIndex;searchIndex=function(){const r=_si5();L('montaze').forEach(m=>r.push({ico:'🏗️',title:m.site||pname(m.projectId)||'Montáž',sub:[crewOf(mCrew(m)).name,fdate(mFrom(m))+' – '+fdate(mTo(m)),m.lodging].filter(Boolean).join(' · '),href:null,act:'montEdit',id:m.id}));L('crews').forEach(c=>r.push({ico:'👷',title:c.name,sub:c.people||'',href:'#/montaze/firmy'}));return r};
+// projekt: montáže v prehľade
+const _pj5=VIEWS.projekt;VIEWS.projekt=()=>{const r=_pj5();const p=G('projects',ROUTE[1]);if(p&&(ROUTE[2]||'prehlad')==='prehlad'){const ms=L('montaze').filter(m=>m.projectId===p.id).sort((a,b)=>(mFrom(a)||'').localeCompare(mFrom(b)||''));r.h+=`<div class="card"><h2>🏗️ Montáže<span class="sp"></span>${can_m()?`<button class="btn s" data-a="montNewP" data-p="${p.id}">+ Naplánovať montáž</button>`:''}</h2>${ms.length?`<div class="list">${ms.map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}"><span class="cdot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b> · ${fdate(mFrom(m))} – ${fdate(mTo(m))} ${badge(...(MSTAT2[m.status||'plan']||['','']))}${m.lodging?`<div class="small">🛏️ ${esc(m.lodging)}</div>`:''}</div>`}).join('')}</div>`:'<div class="empty small">Zatiaľ nenaplánované.</div>'}</div>`}return r};
+document.addEventListener('click',e=>{const g=e.target.closest('.gt[data-crew]');if(!g||e.target.closest('.gb')||!can_m())return;const x=e.clientX-g.getBoundingClientRect().left;const i=Math.floor(x/Number(g.dataset.w));const d=dstr(new Date(Number(g.dataset.y),0,1+i));const c=G('crews',g.dataset.crew);montForm({status:'plan',crewId:g.dataset.crew,from:d,to:d,people:c?c.people||'':''})});
+ACT.montNewP=d=>{const p=G('projects',d.p)||{};montForm({status:'plan',from:today(),projectId:d.p,site:p.name,address:p.address||''})};
+
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
@@ -1593,6 +1679,8 @@ function seed(){
  D.vehicles={v1:{name:'Ford Transit',plate:'BA123XY',vin:'WF0XXXTTGX1234567',driver:'u4',km:148200,serviceKm:150000,stk:d(12),ek:d(12),vignette:d(-3),pzp:d(95),kasko:d(95),service:d(140),tires:d(60),lekarnicka:d(200),active:true},v2:{name:'Škoda Octavia Combi',plate:'PK456AB',driver:'u2',km:61000,serviceKm:75000,stk:d(300),ek:d(300),vignette:d(41),pzp:d(25),active:true}};
  D.tools={o1:{name:'Aku vŕtačka Makita DDF484',cat:'aku',brand:'Makita',code:'N-001',location:'Dielňa – skriňa 2',state:'ok',value:189,rate:8},o2:{name:'Ponorná píla Festool TS 55',cat:'elektro',brand:'Festool',code:'N-002',serial:'10234567',location:'Dielňa – skriňa 1',state:'ok',value:690,rate:25,revision:d(20)},o3:{name:'Laserový krížový laser Bosch',cat:'meranie',brand:'Bosch',code:'N-003',location:'Kancelária',state:'ok',value:240,rate:10},o4:{name:'Hliníkové lešenie 4 m',cat:'lesenie',code:'N-004',location:'Sklad – vonku',state:'ok',value:950,rate:30},o5:{name:'Fréza Festool OF 1400',cat:'elektro',brand:'Festool',code:'N-005',location:'Dielňa',state:'servis',value:620},o6:{name:'Sada svoriek 12 ks',cat:'rucne',code:'N-006',location:'Dielňa – stena',state:'ok',value:180}};
  D.loans={y1:{toolId:'o1',kind:'interne',uid:'u6',from:d(-2),due:d(3),projectId:'p1',by:'u4',returned:'',note:'2 batérie, nabíjačka'},y2:{toolId:'o4',kind:'externe',uid:'u4',extName:'Peter Novák',extPhone:'+421 903 222 111',deposit:200,from:d(-6),due:d(-1),by:'u4',returned:'',note:''},y3:{toolId:'o3',kind:'interne',uid:'u3',from:d(-20),due:d(-18),returned:d(-18),by:'u3'}};
+ D.crews={c1:{name:'Partia Horváth',color:'#4363d8',boss:'Marek Horváth',phone:'+421 905 100 200',people:'Marek Horváth, Tomáš Varga',order:1,active:true},c2:{name:'MontStav s.r.o.',color:'#3cb44b',boss:'Ján Kubík',phone:'+421 903 300 400',people:'Ján Kubík, Jozef Malý, Peter Zelený',ico:'51234567',order:2,active:true,note:'Externí, 220 €/deň za partiu'},c3:{name:'Elektro Novák',color:'#f58231',boss:'Pavol Novák',people:'Pavol Novák',order:3,active:true},c4:{name:'Kuchyne Team',color:'#911eb4',people:'Rado, Igor',order:4,active:true}};
+ D.montaze={z1:{projectId:'p1',site:'Rodinný dom Pezinok',address:'Pezinok, Za hradbami 12',crewId:'c1',from:d(-3),to:d(2),people:'Marek Horváth, Tomáš Varga',actFrom:d(-3),status:'prebieha',lodging:'netreba – dochádzajú'},z2:{projectId:'p3',site:'Reštaurácia Dunaj',address:'Bratislava, Nábrežie 5',crewId:'c2',from:d(5),to:d(9),people:'Ján Kubík, Jozef Malý',status:'potvrdena',lodging:'Hotel Dunaj, 2 izby, 55 €/noc'},z3:{site:'Chata Donovaly',address:'Donovaly 112',crewId:'c4',from:d(12),to:d(16),people:'Rado, Igor',status:'plan',lodging:'Penzión Jarka, tel. 0905 111 999',note:'Kľúče u správcu'},z4:{projectId:'p4',site:'Byt Ružinov',crewId:'c1',from:d(-40),to:d(-37),actCrewId:'c2',actFrom:d(-39),actTo:d(-36),actPeople:'Ján Kubík',status:'hotova'},z5:{site:'Kancelárie TechPark – elektro',crewId:'c3',from:d(20),to:d(24),status:'plan'}};
  saveLocal();
 }
 

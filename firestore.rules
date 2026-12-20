@@ -215,6 +215,10 @@ service cloud.firestore {
       allow delete: if mgmt();
     }
 
+    // ---- Plánovanie montáží ----
+    match /crews/{id}   { allow read: if active(); allow write: if mgmt(); }
+    match /montaze/{id} { allow read: if active(); allow create, update: if proj(); allow delete: if mgmt(); }
+
     // ---- Iba majiteľ: hodinové sadzby ----
     match /rates/{uid} { allow read, write: if owner(); }
   }
