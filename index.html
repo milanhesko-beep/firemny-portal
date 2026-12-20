@@ -180,11 +180,14 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';cl
 let ME=null;           // {id,name,email,role,...}
 let ROUTE=['nastenka'];
 const D={};            // cache: kolekcia -> {id:obj}
-const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox','files','vehicles','tools','loans','crews','montaze'];
+const COLS=['users','invites','announcements','attendance','requests','projects','drawings','tasks','workorders','inventory','stockmoves','machines','timelogs','documents','contacts','rates','meta','companies','deals','activities','orders','agenda','goals','invoices','diary','campaigns','posts','mail','outbox','files','vehicles','tools','loans','crews','montaze','staff'];
 COLS.forEach(c=>D[c]={});
 const L=c=>Object.entries(D[c]||{}).map(([id,v])=>Object.assign({id},v));
 const G=(c,id)=>id&&D[c][id]?Object.assign({id},D[c][id]):null;
-const uname=id=>(G('users',id)||{}).name||'—';
+const uname=id=>(G('users',id)||G('staff',id)||{}).name||'—';
+const STK={montaznik:'Montážnik',dielna:'Dielňa',vodic:'Vodič',brigadnik:'Brigádnik',ine:'Iné'};
+const team=()=>[...L('users').filter(u=>u.active!==false),...L('staff').filter(x=>x.active!==false).map(x=>Object.assign({},x,{staff:true}))].sort((a,b)=>a.name.localeCompare(b.name));
+const rl=u=>u.staff?(STK[u.kind]||'Iné')+' · bez prístupu':(ROLES[u.role]||'');
 const pname=id=>(G('projects',id)||{}).name||'';
 
 const can={
@@ -236,7 +239,7 @@ function subscribeAll(){
  }
  if(can.owner())q.rates=fs.collection('rates');
  q.diary=fs.collection('diary').orderBy('at','desc').limit(300);
- q.files=can.mgmt()?fs.collection('files'):fs.collection('files').where('priv','==',false);q.vehicles=fs.collection('vehicles');q.tools=fs.collection('tools');q.loans=fs.collection('loans');q.crews=fs.collection('crews');q.montaze=fs.collection('montaze');
+ q.files=can.mgmt()?fs.collection('files'):fs.collection('files').where('priv','==',false);q.vehicles=fs.collection('vehicles');q.tools=fs.collection('tools');q.loans=fs.collection('loans');q.crews=fs.collection('crews');q.staff=fs.collection('staff');q.montaze=fs.collection('montaze');
  q.companies=fs.collection('companies');q.agenda=fs.collection('agenda');q.goals=fs.collection('goals');
  if(can.crm()){q.deals=fs.collection('deals');q.activities=fs.collection('activities');}
  if(can.orders())q.orders=fs.collection('orders');
@@ -289,7 +292,7 @@ function closeModal(){$('#modal').classList.remove('on');MSAVE=null}
 $('#modal').addEventListener('mousedown',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 function opts(list,v,empty){return (empty!==undefined?`<option value="">${esc(empty)}</option>`:'')+list.map(([k,l])=>`<option value="${esc(k)}"${String(k)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}
-const userOpts=()=>L('users').filter(u=>u.active!==false).sort((a,b)=>a.name.localeCompare(b.name)).map(u=>[u.id,u.name]);
+const userOpts=()=>team().map(u=>[u.id,u.staff?u.name+' (bez prístupu)':u.name]);
 const projOpts=()=>L('projects').sort((a,b)=>(b.at||0)-(a.at||0)).map(p=>[p.id,(p.code?p.code+' · ':'')+p.name]);
 function field(f,v){
  const id='f_'+f.k,req=f.req?' required':'';
@@ -413,13 +416,13 @@ VIEWS.dochadzka=()=>{
  <button class="btn" data-a="attNew">+ Doplniť záznam</button><span style="flex:1"></span>Mesiac <input type="month" class="inp s" value="${m}" data-ch="attMonth"></div>`;
  const recs=L('attendance').filter(a=>a.date.startsWith(m));
  if(tab==='tim'&&can.mgmt()){
-  const us=L('users').filter(u=>u.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
+  const us=team();
   const nowIn=L('attendance').filter(a=>a.date===today()&&!a.out);
   h+=`<div class="card"><h2>Teraz v práci (${nowIn.length})</h2>${nowIn.length?nowIn.map(a=>`<span class="b ok" style="margin:2px">${esc(a.name)} od ${ftime(a.in)}</span>`).join(''):'<div class="empty">Nikto nie je prihlásený.</div>'}</div>
   <div class="card"><h2>Súhrn za ${m}<span class="sp"></span><button class="btn s" data-a="attCsv" data-m="${m}">⬇ Export CSV</button></h2><div class="tw"><table><tr><th>Meno</th><th>Rola</th><th class="num">Dní</th><th class="num">Hodín</th><th class="num">Dovolenka (dni)</th><th></th></tr>
   ${us.map(u=>{const r=recs.filter(a=>a.uid===u.id);const days=new Set(r.map(a=>a.date)).size;const hrs=r.reduce((s,a)=>s+attHours(a),0);
    const vac=L('requests').filter(q=>q.uid===u.id&&q.type==='dovolenka'&&q.status==='schvalene'&&(q.from||'').startsWith(m)).reduce((s,q)=>s+workdays(q.from,q.to||q.from),0);
-   return `<tr><td>${esc(u.name)}</td><td>${esc(ROLES[u.role])}</td><td class="num">${days}</td><td class="num"><b>${num(hrs)}</b></td><td class="num">${vac}</td><td><a href="#" data-a="attUser" data-id="${u.id}" data-m="${m}">detail</a></td></tr>`}).join('')}</table></div></div>`;
+   return `<tr><td>${esc(u.name)}</td><td>${esc(rl(u))}</td><td class="num">${days}</td><td class="num"><b>${num(hrs)}</b></td><td class="num">${vac}</td><td><a href="#" data-a="attUser" data-id="${u.id}" data-m="${m}">detail</a></td></tr>`}).join('')}</table></div></div>`;
  }else{
   const mine=recs.filter(a=>a.uid===ME.id).sort((a,b)=>a.date<b.date?1:-1);
   h+=`<div class="card"><h2>Záznamy · spolu <b>${num(mine.reduce((s,a)=>s+attHours(a),0))} h</b></h2>${attTable(mine,false)}</div>`;
@@ -606,7 +609,10 @@ VIEWS.ludia=()=>{
  <p class="small mut">Roly mení iba majiteľ. Vypnutý človek sa už neprihlási k žiadnym dátam. Sadzby vidí iba majiteľ a slúžia na výpočet nákladov práce v reportoch.</p></div>
  <div class="card"><h2>Čo ktorá rola môže</h2><div class="tw"><table class="small"><tr><th>Oblasť</th><th>Majiteľ</th><th>Manažér</th><th>Architekt</th><th>Dielňa</th><th>Zamestnanec</th></tr>
  ${[['Nástenka, úlohy, dokumenty, kontakty','✔','✔','✔','✔','✔'],['Vlastná dochádzka, hodiny, žiadosti','✔','✔','✔','✔','✔'],['Dochádzka a hodiny celého tímu','✔','✔','–','–','–'],['Schvaľovanie žiadostí a výkresov','✔','✔','–','–','–'],['Projekty a výkresy (úpravy)','✔','✔','✔','čítanie','čítanie'],['Dielňa, sklad, stroje (úpravy)','✔','✔','čítanie','✔','čítanie'],['Rozpočty a reporty','✔','✔ bez miezd','–','–','–'],['Sadzby a náklady práce','✔','–','–','–','–'],['Pozývanie ľudí','✔','✔','–','–','–'],['Zmena rolí, vypnutie prístupu','✔','–','–','–','–']].map(r=>`<tr>${r.map((c,i)=>i?`<td>${c}</td>`:`<td><b>${c}</b></td>`).join('')}</tr>`).join('')}</table></div></div>`;
- return {t:'Ľudia a prístupy',h,a:`<button class="btn p" data-a="invNew">+ Pozvať</button>`};
+ const st=L('staff').sort((a,b)=>(a.active===false)-(b.active===false)||a.name.localeCompare(b.name));
+ const sh=`<div class="card"><h2>Stav – ľudia bez prístupu do portálu (${st.filter(x=>x.active!==false).length})<span class="sp"></span><button class="btn s p" data-a="staffNew">+ Pridať človeka</button></h2><p class="small mut" style="margin-top:0">Montážnici, ľudia z dielne, brigádnici… Neprihlasujú sa, ale môžeš im zapisovať dochádzku, priraďovať úlohy a výrobné zákazky a plánovať ich na montáže.</p>${st.length?`<div class="tw"><table><tr><th>Meno</th><th>Zaradenie</th><th>Pozícia</th><th>Montážna firma / partia</th><th>Telefón</th><th>Nástup</th><th>Stav</th></tr>${st.map(x=>`<tr class="cl" data-a="staffEdit" data-id="${x.id}" style="${x.active===false?'opacity:.5':''}"><td><span class="row"><span class="av">${esc(initials(x.name))}</span>${esc(x.name)}</span></td><td>${esc(STK[x.kind]||'')}</td><td>${esc(x.position||'')}</td><td>${x.crewId&&G('crews',x.crewId)?cpill(crewOf(x.crewId)):''}</td><td>${esc(x.phone||'')}</td><td>${x.start?fdate(x.start):''}</td><td>${x.active===false?badge('Neaktívny',''):badge('Aktívny','ok')}</td></tr>`).join('')}</table></div>`:'<div class="empty small">Zatiaľ nikto. Klikni + Pridať človeka.</div>'}</div>`;
+ const parts=h.split('<div class="card"><h2>Čo ktorá rola môže</h2>');
+ return {t:'Ľudia a prístupy',h:parts[0]+sh+'<div class="card"><h2>Čo ktorá rola môže</h2>'+(parts[1]||''),a:`<button class="btn" data-a="staffNew">+ Bez prístupu</button><button class="btn p" data-a="invNew">+ Pozvať</button>`};
 };
 const portalUrl=()=>location.origin+location.pathname;
 const inviteText=i=>`Ahoj${i.name?' '+i.name.split(' ')[0]:''},\n\npozývam ťa do nášho firemného portálu ${(D.meta.company||{}).name||''}.\n\n1. Otvor ${portalUrl()}\n2. Klikni „Vytvoriť účet“ a zaregistruj sa s týmto e-mailom: ${i.id}\n3. Potvrď e-mail cez odkaz, ktorý ti príde, a prihlás sa.\n\nTvoja rola: ${ROLES[i.role]}.\nNa mobile si portál môžeš pridať na plochu (v menu prehliadača „Pridať na plochu“).\n\n${ME.name}`;
@@ -634,7 +640,7 @@ const ACT={
  clockOut:async()=>{const a=openAtt();if(!a)return;await DB.upd('attendance',a.id,{out:Date.now()});toast('Odchod zapísaný. Dobrú cestu domov!')},
  attNew:()=>attForm(null),
  attEdit:d=>attForm(G('attendance',d.id)),
- attUser:d=>{const u=G('users',d.id);modal(`<h3>${esc(u.name)} – ${d.m}</h3>${attTable(L('attendance').filter(a=>a.uid===d.id&&a.date.startsWith(d.m)).sort((a,b)=>a.date<b.date?-1:1),false)}<div class="row" style="margin-top:10px"><button class="btn" data-a="close">Zavrieť</button></div>`)},
+ attUser:d=>{const u={name:uname(d.id)};modal(`<h3>${esc(u.name)} – ${d.m}</h3>${attTable(L('attendance').filter(a=>a.uid===d.id&&a.date.startsWith(d.m)).sort((a,b)=>a.date<b.date?-1:1),false)}<div class="row" style="margin-top:10px"><button class="btn" data-a="close">Zavrieť</button></div>`)},
  attCsv:d=>csv('dochadzka-'+d.m,[['Dátum','Meno','Príchod','Odchod','Prestávka min','Hodín','Poznámka'],...L('attendance').filter(a=>a.date.startsWith(d.m)).sort((a,b)=>a.name.localeCompare(b.name)||a.date.localeCompare(b.date)).map(a=>[a.date,a.name,ftime(a.in),ftime(a.out),a.brk||'',attHours(a).toFixed(2).replace('.',','),a.note||''])]),
  // žiadosti
  reqNew:()=>reqForm(null),
@@ -1135,7 +1141,7 @@ VIEWS.kontakty=()=>{
  cs.sort((a,b)=>a.name.localeCompare(b.name));
  const tab=ROUTE[1]||'externe';
  let h=`<div class="tabs"><a class="${tab==='externe'?'on':''}" href="#/kontakty/externe">Klienti, dodávatelia, partneri</a><a class="${tab==='kolegovia'?'on':''}" href="#/kontakty/kolegovia">Kolegovia</a></div>`;
- if(tab==='kolegovia')h+=`<div class="card"><div class="tw"><table><tr><th>Meno</th><th>Rola</th><th>Pozícia</th><th>Telefón</th><th>E-mail</th></tr>${users.map(u=>`<tr><td><span class="row"><span class="av">${esc(initials(u.name))}</span>${esc(u.name)}</span></td><td>${esc(ROLES[u.role])}</td><td>${esc(u.position||'')}</td><td>${u.phone?`<a href="tel:${esc(u.phone.replace(/\s/g,''))}">${esc(u.phone)}</a>`:''}</td><td>${u.email?`<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</td></tr>`).join('')}</table></div></div>`;
+ if(tab==='kolegovia')h+=`<div class="card"><div class="tw"><table><tr><th>Meno</th><th>Rola</th><th>Pozícia</th><th>Telefón</th><th>E-mail</th></tr>${team().map(u=>`<tr><td><span class="row"><span class="av">${esc(initials(u.name))}</span>${esc(u.name)}</span></td><td>${esc(rl(u))}</td><td>${esc(u.position||'')}</td><td>${u.phone?`<a href="tel:${esc(u.phone.replace(/\s/g,''))}">${esc(u.phone)}</a>`:''}</td><td>${u.email?`<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</td></tr>`).join('')}</table></div></div>`;
  else h+=`<div class="row np" style="margin-bottom:10px"><input class="inp s" placeholder="Hľadať meno, firmu, mesto…" value="${esc(F.q)}" data-in="kq"><select class="inp s" data-ch="kz">${opts(ZAMER,F.z,'Všetky zamerania')}</select><select class="inp s" data-ch="kt">${opts(CTYPE,F.t,'Všetky typy')}</select><select class="inp s" data-ch="ks">${opts([['','Všetci'],['suhlas','Len so súhlasom s marketingom']],F.s)}</select><span class="mut small">${cs.length} kontaktov</span><span style="flex:1"></span><button class="btn s" data-a="conCsv">⬇ Export</button>${can.contacts()?`<label class="btn s" style="cursor:pointer">⬆ Import CSV<input type="file" accept=".csv,text/csv" data-ch="conImport" style="display:none"></label>`:''}</div>
  <div class="card"><div class="tw"><table><tr><th>Meno a funkcia</th><th>Firma</th><th>Zameranie</th><th>Kontakt</th><th>Mesto</th><th title="Súhlas s marketingom">📧</th></tr>${cs.map(c=>`<tr class="cl" data-a="conView" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.position?`<div class="small mut">${esc(c.position)}</div>`:''}</td><td>${c.companyId&&cname(c.companyId)?esc(cname(c.companyId)):esc(c.company||'')}<div class="small mut">${esc(lbl(CTYPE,c.type))}</div></td><td>${zBadges(c.zamer)}</td><td class="small">${esc(c.mobile||c.phone||'')}<br>${esc(c.email||'')}</td><td>${esc(c.city||'')}</td><td>${c.consent?'✔':''}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Žiadne kontakty.</td></tr>'}</table></div></div>`;
  return {t:'Kontakty',h,a:can.contacts()?`<button class="btn p" data-a="conNew">+ Kontakt</button>`:''};
@@ -1569,7 +1575,7 @@ VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
  const crews=L('crews').filter(c=>c.active!==false).sort((a,b)=>(a.order??99)-(b.order??99)||a.name.localeCompare(b.name));
  if(tab==='firmy'){
   h+=`<div class="grid">${L('crews').sort((a,b)=>(a.active===false)-(b.active===false)||a.name.localeCompare(b.name)).map(c=>{const n=L('montaze').filter(m=>mCrew(m)===c.id&&mFrom(m)&&mFrom(m).startsWith(String(y))&&m.status!=='zrusene');const days=n.reduce((s,m)=>s+dIdx(mTo(m),y)-dIdx(mFrom(m),y)+1,0);
-   return `<div class="card cl" data-a="crewEdit" data-id="${c.id}" style="border-left:8px solid ${esc(c.color||'#999')};${c.active===false?'opacity:.5':''}"><h2>${cpill(c)}</h2><div class="small mut">${esc([c.boss,c.phone].filter(Boolean).join(' · '))}</div>${c.people?`<div class="small" style="margin-top:6px">👷 ${esc(c.people)}</div>`:''}<div class="small mut" style="margin-top:6px">${y}: ${n.length} montáží, ${days} dní</div>${c.note?`<div class="small" style="white-space:pre-wrap;margin-top:4px">${esc(c.note)}</div>`:''}</div>`}).join('')||'<div class="card empty">Pridaj montážne firmy alebo partie – každá dostane svoju farbu.</div>'}</div>`;
+   return `<div class="card cl" data-a="crewEdit" data-id="${c.id}" style="border-left:8px solid ${esc(c.color||'#999')};${c.active===false?'opacity:.5':''}"><h2>${cpill(c)}</h2><div class="small mut">${esc([c.boss,c.phone].filter(Boolean).join(' · '))}</div>${crewPpl(c).length?`<div class="small" style="margin-top:6px">👷 ${esc(crewPpl(c).join(', '))}</div>`:''}<div class="small mut" style="margin-top:6px">${y}: ${n.length} montáží, ${days} dní</div>${c.note?`<div class="small" style="white-space:pre-wrap;margin-top:4px">${esc(c.note)}</div>`:''}</div>`}).join('')||'<div class="card empty">Pridaj montážne firmy alebo partie – každá dostane svoju farbu.</div>'}</div>`;
   return {t:'Plánovanie montáží',h,a:can.mgmt()?`<button class="btn p" data-a="crewNew">+ Montážna firma</button>`:''}}
  if(tab==='zoznam'){const q=norm(VIEWS.mq||'');let ms=L('montaze').filter(m=>(mFrom(m)||'').startsWith(String(y))||(mTo(m)||'').startsWith(String(y)));if(q)ms=ms.filter(m=>norm([m.site,m.address,m.lodging,m.people,m.actPeople,crewOf(m.crewId).name,crewOf(m.actCrewId).name,pname(m.projectId)].join(' ')).includes(q));ms.sort((a,b)=>(mFrom(a)||'').localeCompare(mFrom(b)||''));
   h+=`<div class="row" style="margin-bottom:10px"><select class="inp s" data-ch="my">${opts([y-1,y,y+1].map(v=>[v,v]),y)}</select><input class="inp s" placeholder="Hľadať stavbu, meno, ubytovanie…" value="${esc(VIEWS.mq||'')}" data-in="mq"><span style="flex:1"></span><button class="btn s" data-a="montCsv" data-y="${y}">⬇ Export</button></div>
@@ -1590,9 +1596,9 @@ VIEWS.montaze=()=>{const tab=ROUTE[1]||'diar';
   return `<div class="gb ${kind}" data-a="montEdit" data-id="${m.id}" title="${esc(lbl+' | '+fdate(f)+' – '+fdate(t)+(m.lodging?' | Ubytovanie: '+m.lodging:''))}" style="left:${s*W}px;top:${top}px;width:${Math.max(W,(e-s+1)*W)-1}px;--c:${esc(c.color||'#999')}">${(e-s+1)*W>40?esc(site):''}</div>${nm}`};
  const rowsFor=(c)=>{const mine=ms.filter(m=>m.crewId===c.id||m.actCrewId===c.id);
   let bars='';mine.forEach(m=>{if(show!=='skutocnost'&&m.crewId===c.id)bars+=bar(m,'p');if(show!=='plan'&&(m.actFrom||m.actCrewId)&&mCrew(m)===c.id)bars+=bar(m,'a')});
-  return `<div class="gr"><div class="gl" style="border-left:6px solid ${esc(c.color||'#999')}">${cpill(c)}${splitP(c.people).length?`<div class="gpl">${splitP(c.people).map(esc).join('<br>')}</div>`:''}</div><div class="gt" data-crew="${esc(c.id)}" data-y="${y}" data-w="${W}" title="Klikni do prázdneho miesta a naplánuj montáž" style="width:${tw}px;cursor:${can_m()?'copy':'default'}">${grid}${ti>=0?`<div class="gtoday" style="left:${ti*W}px"></div>`:''}${bars}</div></div>`};
+  return `<div class="gr"><div class="gl" style="border-left:6px solid ${esc(c.color||'#999')}">${cpill(c)}${crewPpl(c).length?`<div class="gpl">${crewPpl(c).map(esc).join('<br>')}</div>`:''}</div><div class="gt" data-crew="${esc(c.id)}" data-y="${y}" data-w="${W}" title="Klikni do prázdneho miesta a naplánuj montáž" style="width:${tw}px;cursor:${can_m()?'copy':'default'}">${grid}${ti>=0?`<div class="gtoday" style="left:${ti*W}px"></div>`:''}${bars}</div></div>`};
  const noCrew=ms.filter(m=>!m.crewId&&!m.actCrewId);
- const PM={};crews.forEach(c=>splitP(c.people).forEach(n=>{if(!PM[n])PM[n]=c.id}));ms.forEach(m=>[...splitP(m.people),...splitP(m.actPeople)].forEach(n=>{if(!(n in PM))PM[n]=m.crewId||m.actCrewId||''}));
+ const PM={};crews.forEach(c=>crewPpl(c).forEach(n=>{if(!PM[n])PM[n]=c.id}));ms.forEach(m=>[...splitP(m.people),...splitP(m.actPeople)].forEach(n=>{if(!(n in PM))PM[n]=m.crewId||m.actCrewId||''}));
  const corder=id=>{const i=crews.findIndex(c=>c.id===id);return i<0?999:i};
  const persons=Object.keys(PM).sort((a,b)=>corder(PM[a])-corder(PM[b])||a.localeCompare(b));
  const rowP=(n)=>{const c=crewOf(PM[n]);let bars='',days=0;const occ={};
@@ -1625,7 +1631,7 @@ function montForm(m){const isNew=!m.id;
   if(isNew)await DB.add('montaze',Object.assign(o,{at:Date.now(),by:ME.id}));else await DB.upd('montaze',m.id,o)},isNew?'':delBtn('montaze',m.id));
  if(!isNew){bindDel('montaze',m.id);$('#mform .row:last-child').insertAdjacentHTML('beforeend',`<button type="button" class="btn" data-a="montCopy" data-id="${m.id}">Kopírovať</button>`)}
  const pj=$('#f_projectId');if(pj)pj.addEventListener('change',()=>{const p=G('projects',pj.value);if(p){if(!$('#f_site').value)$('#f_site').value=p.name;if(!$('#f_address').value)$('#f_address').value=p.address||''}});
- const cr=$('#f_crewId');if(cr)cr.addEventListener('change',()=>{const c=G('crews',cr.value);if(c&&!$('#f_people').value)$('#f_people').value=c.people||''});
+ const cr=$('#f_crewId');if(cr)cr.addEventListener('change',()=>{const c=G('crews',cr.value);if(c&&!$('#f_people').value)$('#f_people').value=crewPpl(c).join(', ')});
 }
 Object.assign(ACT,{crewNew:()=>crewForm({active:true}),crewEdit:d=>crewForm(G('crews',d.id)),
  montNew:()=>montForm({status:'plan',from:today()}),montEdit:d=>montForm(G('montaze',d.id)),
@@ -1641,9 +1647,17 @@ const _cal5=calEvents;calEvents=function(){const ev=_cal5();L('montaze').filter(
 const _si5=searchIndex;searchIndex=function(){const r=_si5();L('montaze').forEach(m=>r.push({ico:'🏗️',title:m.site||pname(m.projectId)||'Montáž',sub:[crewOf(mCrew(m)).name,fdate(mFrom(m))+' – '+fdate(mTo(m)),m.lodging].filter(Boolean).join(' · '),href:null,act:'montEdit',id:m.id}));L('crews').forEach(c=>r.push({ico:'👷',title:c.name,sub:c.people||'',href:'#/montaze/firmy'}));return r};
 // projekt: montáže v prehľade
 const _pj5=VIEWS.projekt;VIEWS.projekt=()=>{const r=_pj5();const p=G('projects',ROUTE[1]);if(p&&(ROUTE[2]||'prehlad')==='prehlad'){const ms=L('montaze').filter(m=>m.projectId===p.id).sort((a,b)=>(mFrom(a)||'').localeCompare(mFrom(b)||''));r.h+=`<div class="card"><h2>🏗️ Montáže<span class="sp"></span>${can_m()?`<button class="btn s" data-a="montNewP" data-p="${p.id}">+ Naplánovať montáž</button>`:''}</h2>${ms.length?`<div class="list">${ms.map(m=>{const c=crewOf(mCrew(m));return `<div class="cl" data-a="montEdit" data-id="${m.id}">${cpill(c)} · ${fdate(mFrom(m))} – ${fdate(mTo(m))} ${badge(...(MSTAT2[m.status||'plan']||['','']))}${m.lodging?`<div class="small">🛏️ ${esc(m.lodging)}</div>`:''}</div>`}).join('')}</div>`:'<div class="empty small">Zatiaľ nenaplánované.</div>'}</div>`}return r};
-document.addEventListener('click',e=>{const g=e.target.closest('.gt[data-crew]');if(!g||e.target.closest('.gb')||!can_m())return;const x=e.clientX-g.getBoundingClientRect().left;const i=Math.floor(x/Number(g.dataset.w));const d=dstr(new Date(Number(g.dataset.y),0,1+i));const c=G('crews',g.dataset.crew);montForm({status:'plan',crewId:g.dataset.crew,from:d,to:d,people:g.dataset.person||(c?c.people||'':'')})});
+document.addEventListener('click',e=>{const g=e.target.closest('.gt[data-crew]');if(!g||e.target.closest('.gb')||!can_m())return;const x=e.clientX-g.getBoundingClientRect().left;const i=Math.floor(x/Number(g.dataset.w));const d=dstr(new Date(Number(g.dataset.y),0,1+i));const c=G('crews',g.dataset.crew);montForm({status:'plan',crewId:g.dataset.crew,from:d,to:d,people:g.dataset.person||crewPpl(c).join(', ')})});
 ACT.montNewP=d=>{const p=G('projects',d.p)||{};montForm({status:'plan',from:today(),projectId:d.p,site:p.name,address:p.address||''})};
 
+
+/* ================= Stav – ľudia bez prístupu ================= */
+function staffForm(x){const isNew=!x.id;
+ form(isNew?'Nový človek bez prístupu':x.name,[{k:'name',l:'Meno a priezvisko',req:1},{k:'kind',l:'Zaradenie',t:'select',o:Object.entries(STK),half:1},{k:'position',l:'Pozícia / profesia',half:1,ph:'montážnik, stolár…'},{k:'crewId',l:'Montážna firma / partia',t:'select',o:[['','—'],...L('crews').filter(c=>c.active!==false).map(c=>[c.id,c.name])],half:1},{k:'phone',l:'Telefón',half:1},{k:'start',l:'Nástup',t:'date',half:1},{k:'active',l:'Aktívny (v stave)',t:'check',half:1},{k:'note',l:'Poznámka (preukazy, školenia, veľkosť oblečenia…)',t:'textarea'}],x,async o=>{
+  if(isNew){const id='st_'+Math.random().toString(36).slice(2,10);await DB.set('staff',id,Object.assign(o,{at:Date.now(),by:ME.id}))}else await DB.upd('staff',x.id,o)},isNew?'':delBtn('staff',x.id));
+ if(!isNew)bindDel('staff',x.id)}
+Object.assign(ACT,{staffNew:()=>staffForm({kind:'montaznik',active:true,start:today()}),staffEdit:d=>staffForm(G('staff',d.id))});
+const crewPpl=c=>{const a=splitP(c&&c.people);if(c&&c.id)L('staff').filter(x=>x.active!==false&&x.crewId===c.id).forEach(x=>{if(!a.includes(x.name))a.push(x.name)});return a};
 /* ================= Ukážkové dáta ================= */
 function seed(){
  const d=n=>dstr(Date.now()+n*864e5),t=(n,h,m)=>{const x=new Date(Date.now()+n*864e5);x.setHours(h,m||0,0,0);return x.getTime()};
@@ -1695,6 +1709,7 @@ function seed(){
  D.vehicles={v1:{name:'Ford Transit',plate:'BA123XY',vin:'WF0XXXTTGX1234567',driver:'u4',km:148200,serviceKm:150000,stk:d(12),ek:d(12),vignette:d(-3),pzp:d(95),kasko:d(95),service:d(140),tires:d(60),lekarnicka:d(200),active:true},v2:{name:'Škoda Octavia Combi',plate:'PK456AB',driver:'u2',km:61000,serviceKm:75000,stk:d(300),ek:d(300),vignette:d(41),pzp:d(25),active:true}};
  D.tools={o1:{name:'Aku vŕtačka Makita DDF484',cat:'aku',brand:'Makita',code:'N-001',location:'Dielňa – skriňa 2',state:'ok',value:189,rate:8},o2:{name:'Ponorná píla Festool TS 55',cat:'elektro',brand:'Festool',code:'N-002',serial:'10234567',location:'Dielňa – skriňa 1',state:'ok',value:690,rate:25,revision:d(20)},o3:{name:'Laserový krížový laser Bosch',cat:'meranie',brand:'Bosch',code:'N-003',location:'Kancelária',state:'ok',value:240,rate:10},o4:{name:'Hliníkové lešenie 4 m',cat:'lesenie',code:'N-004',location:'Sklad – vonku',state:'ok',value:950,rate:30},o5:{name:'Fréza Festool OF 1400',cat:'elektro',brand:'Festool',code:'N-005',location:'Dielňa',state:'servis',value:620},o6:{name:'Sada svoriek 12 ks',cat:'rucne',code:'N-006',location:'Dielňa – stena',state:'ok',value:180}};
  D.loans={y1:{toolId:'o1',kind:'interne',uid:'u6',from:d(-2),due:d(3),projectId:'p1',by:'u4',returned:'',note:'2 batérie, nabíjačka'},y2:{toolId:'o4',kind:'externe',uid:'u4',extName:'Peter Novák',extPhone:'+421 903 222 111',deposit:200,from:d(-6),due:d(-1),by:'u4',returned:'',note:''},y3:{toolId:'o3',kind:'interne',uid:'u3',from:d(-20),due:d(-18),returned:d(-18),by:'u3'}};
+ D.staff={st_a1:{name:'Jozef Malý',kind:'montaznik',position:'montážnik',crewId:'c2',phone:'+421 908 111 222',start:d(-400),active:true},st_a2:{name:'Rado Kuruc',kind:'dielna',position:'stolár – pomocník',phone:'',start:d(-120),active:true},st_a3:{name:'Štefan Bielik',kind:'montaznik',position:'montážnik',crewId:'c1',start:d(-30),active:true,note:'Preukaz na práce vo výškach do 2027'}};
  D.crews={c1:{name:'Partia Horváth',color:'#4363d8',boss:'Marek Horváth',phone:'+421 905 100 200',people:'Marek Horváth, Tomáš Varga',order:1,active:true},c2:{name:'MontStav s.r.o.',color:'#3cb44b',boss:'Ján Kubík',phone:'+421 903 300 400',people:'Ján Kubík, Jozef Malý, Peter Zelený',ico:'51234567',order:2,active:true,note:'Externí, 220 €/deň za partiu'},c3:{name:'Elektro Novák',color:'#f58231',boss:'Pavol Novák',people:'Pavol Novák',order:3,active:true},c4:{name:'Kuchyne Team',color:'#911eb4',people:'Rado, Igor',order:4,active:true}};
  D.montaze={z1:{projectId:'p1',site:'Rodinný dom Pezinok',address:'Pezinok, Za hradbami 12',crewId:'c1',from:d(-3),to:d(2),people:'Marek Horváth, Tomáš Varga',actFrom:d(-3),status:'prebieha',lodging:'netreba – dochádzajú'},z2:{projectId:'p3',site:'Reštaurácia Dunaj',address:'Bratislava, Nábrežie 5',crewId:'c2',from:d(5),to:d(9),people:'Ján Kubík, Jozef Malý',status:'potvrdena',lodging:'Hotel Dunaj, 2 izby, 55 €/noc'},z3:{site:'Chata Donovaly',address:'Donovaly 112',crewId:'c4',from:d(12),to:d(16),people:'Rado, Igor',status:'plan',lodging:'Penzión Jarka, tel. 0905 111 999',note:'Kľúče u správcu'},z4:{projectId:'p4',site:'Byt Ružinov',crewId:'c1',from:d(-40),to:d(-37),actCrewId:'c2',actFrom:d(-39),actTo:d(-36),actPeople:'Ján Kubík',status:'hotova'},z5:{site:'Kancelárie TechPark – elektro',crewId:'c3',from:d(20),to:d(24),status:'plan'}};
  saveLocal();
