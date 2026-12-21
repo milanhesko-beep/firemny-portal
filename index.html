@@ -1831,10 +1831,10 @@ function loginForm(mode){
 }
 async function afterAuth(user){
  const ref=fs.collection('users').doc(user.uid);
- let snap=await ref.get().catch(()=>null);
+ let snap=await withTO(ref.get(),12000).catch(x=>{if(String(x&&x.message).includes('limit'))throw x;return null});
  if(snap&&snap.exists)return enter(Object.assign({id:user.uid},snap.data()));
  const email=(user.email||'').toLowerCase();
- const setup=await fs.collection('meta').doc('setup').get().catch(()=>null);
+ const setup=await withTO(fs.collection('meta').doc('setup').get(),12000).catch(()=>null);LSTAGE='done';
  if(setup&&!setup.exists){
   authScreen(`<p>Vitaj! Portál ešte nemá majiteľa. Ty budeš <b>Majiteľ</b> s plným prístupom.</p><form class="f" id="sf"><label>Tvoje meno<input id="sn" required value="${esc(user.displayName||'')}"></label><label>Názov firmy<input id="sc" required></label><button class="btn p">Založiť portál</button></form>`);
   $('#sf').onsubmit=async e=>{e.preventDefault();const b=fs.batch();const me={name:$('#sn').value.trim(),email,role:'majitel',active:true,at:Date.now()};
@@ -1847,33 +1847,42 @@ async function afterAuth(user){
   $('#vr').onclick=()=>user.sendEmailVerification({url:portalUrl()}).then(()=>$('#lerr').textContent='Odoslané.',x=>$('#lerr').textContent=x.message);
   $('#vo').onclick=()=>auth.signOut();return;
  }
- const inv=await fs.collection('invites').doc(email).get().catch(()=>null);
+ LSTAGE='databáza';watchdog(15000);await withTO(user.getIdToken(true),10000).catch(()=>{});const inv=await withTO(fs.collection('invites').doc(email).get(),12000).catch(()=>null);LSTAGE='done';
  if(!inv||!inv.exists){authScreen(`<p>Pre <b>${esc(email)}</b> zatiaľ nemáme pozvánku. Popros vedúceho, aby ťa pozval presne s týmto e-mailom.</p><button class="btn" id="vo">Odhlásiť</button>`);$('#vo').onclick=()=>auth.signOut();return}
  const iv=inv.data();
  const me={name:iv.name||user.displayName||email.split('@')[0],email,role:iv.role,active:true,at:Date.now()};
- try{await ref.set(me);await inv.ref.update({used:true,usedBy:user.uid}).catch(()=>{});enter(Object.assign({id:user.uid},me));toast('Vitaj v portáli!')}catch(x){toast('Chyba: '+x.message)}
+ if(iv.used){authScreen(`<p>Pozvánka pre <b>${esc(email)}</b> už bola použitá iným účtom. Popros vedúceho, aby ťa pozval znova.</p><button class="btn" id="vo">Odhlásiť</button>`);$('#vo').onclick=()=>auth.signOut();return}
+ try{await withTO(ref.set(me),15000);await inv.ref.update({used:true,usedBy:user.uid}).catch(()=>{});enter(Object.assign({id:user.uid},me));toast('Vitaj v portáli!')}catch(x){loadFail(x)}
 }
 function enter(me){
  if(me.active===false){authScreen(`<p>Tvoj prístup bol vypnutý. Ak ide o omyl, ozvi sa vedúcemu.</p><button class="btn" id="vo">Odhlásiť</button>`);$('#vo').onclick=()=>auth.signOut();return}
- ME=me;$('#auth').style.display='none';$('#app').style.display='flex';
+ ME=me;LSTAGE='done';$('#auth').style.display='none';$('#app').style.display='flex';
  ROUTE=(location.hash.replace(/^#\/?/,'')||'nastenka').split('/');
  if(!DEMO)subscribeAll();renderApp();
 }
 
 /* ================= Štart ================= */
+let LSTAGE='',WD=null;
+const inApp=()=>/FBAN|FBAV|Instagram|Line\/|; wv\)|GSA\/|Outlook|Teams/i.test(navigator.userAgent);
+function helpBtns(){return `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn p" id="hr">Skúsiť znova</button><button class="btn" id="hn">Načítať bez offline pamäte</button>${typeof auth!=='undefined'&&auth?'<button class="btn" id="hl">Prihlásiť znova</button>':''}</div><p class="small mut" style="margin-top:10px">Tip: ak si odkaz otvoril z aplikácie pošty (Outlook, Gmail, Teams…), skopíruj ho a otvor v prehliadači <b>Chrome, Edge alebo Safari</b>. Pomôže aj okno inkognito.</p>`}
+function bindHelp(){const r=$('#hr');if(r)r.onclick=()=>location.reload();const n=$('#hn');if(n)n.onclick=()=>{localStorage.setItem('fp_nopersist','1');try{indexedDB.deleteDatabase('firestore/[DEFAULT]/'+FB_CONFIG.projectId+'/main')}catch(e){}location.reload()};const l=$('#hl');if(l)l.onclick=()=>auth.signOut().catch(()=>{}).then(()=>{LSTAGE='done';loginForm()})}
+function watchdog(ms){clearTimeout(WD);WD=setTimeout(()=>{if(LSTAGE==='done'||ME)return;authScreen(`<p><b>Načítanie trvá nezvyčajne dlho</b> (krok: ${esc(LSTAGE)}).</p><p class="small">Najčastejšie pomôže otvoriť portál priamo v prehliadači, nie v aplikácii pošty, alebo načítať ho bez offline pamäte.</p>${helpBtns()}`);bindHelp()},ms)}
+function loadFail(x){LSTAGE='done';authScreen(`<p>Nepodarilo sa načítať tvoj prístup${x&&x.message?': <span class="small">'+esc(x.message)+'</span>':''}.</p>${helpBtns()}`);bindHelp()}
+const withTO=(p,ms)=>Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(new Error('Databáza neodpovedá (časový limit).')),ms))]);
 function loadScript(s){return new Promise((ok,ko)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=ko;document.head.appendChild(e)})}
 async function start(){
  if(DEMO){
   try{const s=JSON.parse(localStorage.getItem('fp_data')||'null');if(s&&s.users&&Object.keys(s.users).length){if(COLS.some(c=>s[c]===undefined)){seed();COLS.forEach(c=>{if(s[c]!==undefined)D[c]=s[c]});saveLocal()}else COLS.forEach(c=>D[c]=s[c]||{})}else seed()}catch(e){seed()}
   const du=localStorage.getItem('fp_demo_user');enter(G('users',du)||G('users','u1')||L('users')[0]);return;
  }
- authScreen('<p class="mut">Načítavam…</p>');
+ authScreen('<p class="mut">Načítavam…</p>');LSTAGE='skripty';watchdog(15000);
  const V='10.14.1',B='https://www.gstatic.com/firebasejs/'+V+'/';
- try{await loadScript(B+'firebase-app-compat.js');await Promise.all([loadScript(B+'firebase-auth-compat.js'),loadScript(B+'firebase-firestore-compat.js')])}catch(e){authScreen('<p>Nepodarilo sa načítať Firebase. Skontroluj internet a obnov stránku.</p>');return}
+ try{await loadScript(B+'firebase-app-compat.js');await Promise.all([loadScript(B+'firebase-auth-compat.js'),loadScript(B+'firebase-firestore-compat.js')])}catch(e){LSTAGE='done';authScreen('<p>Nepodarilo sa načítať Firebase (www.gstatic.com). Skontroluj internet, prípadne blokovanie reklám alebo firemný firewall, a obnov stránku.</p>'+helpBtns());bindHelp();return}
+ LSTAGE='prihlásenie';
  firebase.initializeApp(FB_CONFIG);auth=firebase.auth();fs=firebase.firestore();
- fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+ if(localStorage.getItem('fp_nopersist')!=='1')fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
  auth.languageCode='sk';
- auth.onAuthStateChanged(u=>{unsubs.forEach(x=>x());unsubs=[];ME=null;if(u)afterAuth(u);else loginForm()});
+ auth.onAuthStateChanged(u=>{unsubs.forEach(x=>x());unsubs=[];ME=null;if(u){LSTAGE='databáza';watchdog(15000);afterAuth(u).catch(x=>loadFail(x))}else{LSTAGE='done';loginForm()}});
 }
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 start();
